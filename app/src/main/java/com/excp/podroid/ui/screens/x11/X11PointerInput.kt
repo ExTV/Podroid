@@ -8,6 +8,7 @@
  */
 package com.excp.podroid.ui.screens.x11
 
+import android.os.Build
 import android.view.InputDevice
 import android.view.MotionEvent
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
@@ -87,7 +88,10 @@ internal suspend fun PointerInputScope.x11PointerLoop(
             }
 
             // Android touchpads send classified one-pointer swipes, not wheel events or two touches.
-            if (event.classification == MotionEvent.CLASSIFICATION_TWO_FINGER_SWIPE) {
+            // The classification only exists from API 34 (Compose reads it from API 29 itself).
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                event.classification == MotionEvent.CLASSIFICATION_TWO_FINGER_SWIPE
+            ) {
                 when (event.type) {
                     PointerEventType.Press -> {
                         touchpadScroll = 0f
@@ -95,9 +99,10 @@ internal suspend fun PointerInputScope.x11PointerLoop(
                     }
                     PointerEventType.Move -> {
                         touchpadScroll += change.position.y - change.previousPosition.y
-                        // Keep the cursor anchored and apply the selected direction to wheel ticks.
+                        // Keep the cursor anchored. Android already applies its own touchpad
+                        // scroll-direction setting to this stream, so map it 1:1 to wheel ticks.
                         while (abs(touchpadScroll) >= 60f) {
-                            viewModel.scroll(up = s.touchpadScrollDirection.wheelUp(touchpadScroll))
+                            viewModel.scroll(up = touchpadScroll > 0f)
                             touchpadScroll += if (touchpadScroll > 0f) -60f else 60f
                         }
                     }

@@ -19,7 +19,6 @@ import com.excp.podroid.x11.ResolutionPreset
 import com.excp.podroid.x11.RfbDebugSnapshot
 import com.excp.podroid.x11.RotationLock
 import com.excp.podroid.x11.TouchMode
-import com.excp.podroid.x11.TouchpadScrollDirection
 import com.excp.podroid.x11.VncClient
 import com.excp.podroid.x11.VncCursor
 import com.excp.podroid.x11.VncRect
@@ -210,7 +209,9 @@ class X11ViewModel @Inject constructor(
                             synchronized(fbLock) { framebuffer = fresh; fbW = nw; fbH = nh; damageTracker.invalidateAll(nw, nh) }
                             scratch = IntArray(nw * nh)
                             _fbSize.value = ns
-                            cursor.value = android.graphics.Point(fbW / 2, fbH / 2)
+                            // moveTo also sends the pointer, so the X pointer follows the
+                            // recentred overlay instead of staying put until the next input.
+                            moveTo(fbW / 2, fbH / 2)
                             // Route through the serialized writer so this full-update
                             // request can't byte-interleave with a concurrent input
                             // write. Capture the just-resized dimensions explicitly.
@@ -355,10 +356,6 @@ class X11ViewModel @Inject constructor(
 
     fun setTrackpadSensitivity(v: Float) {
         viewModelScope.launch { settings.setX11TrackpadSensitivity(v) }
-    }
-
-    fun setTouchpadScrollDirection(direction: TouchpadScrollDirection) {
-        viewModelScope.launch { settings.setX11TouchpadScrollDirection(direction.name) }
     }
 
     fun setTrackpadAccel(v: Boolean) {

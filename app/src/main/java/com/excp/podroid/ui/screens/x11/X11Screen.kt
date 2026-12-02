@@ -396,7 +396,7 @@ fun X11Screen(
                             .fillMaxSize()
                             .pointerInput(
                                 s.touchMode,
-                                s.trackpadSensitivity, s.trackpadAccel, s.touchpadScrollDirection,
+                                s.trackpadSensitivity, s.trackpadAccel,
                             ) {
                                 x11PointerLoop(
                                     s = s,

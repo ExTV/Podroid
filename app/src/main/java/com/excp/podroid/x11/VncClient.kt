@@ -223,7 +223,7 @@ object VncClient {
                 ENC_CURSOR -> {
                     // Cursor x/y are the hotspot, not framebuffer coordinates. Bound
                     // allocations separately so a malformed shape cannot exhaust memory.
-                    if (w > 1024 || h > 1024 || (w > 0 && h > 0 && (x >= w || y >= h)))
+                    if (w > 1024 || h > 1024)
                         throw RfbProtocolException("RFB Cursor: invalid geometry w=$w h=$h hotspot=$x,$y")
                     val pixels = IntArray(w * h)
                     val bytes = ByteArray(pixels.size * 4)
@@ -239,7 +239,9 @@ object VncClient {
                         pixels[i] = if (mask[row * maskStride + col / 8].toInt() and (0x80 ushr (col % 8)) != 0)
                             pixels[i] or (0xFF shl 24) else 0
                     }
-                    cursor = VncCursor(w, h, x, y, pixels)
+                    // A hotspot outside the shape is a server quirk, not worth failing the session over.
+                    cursor = if (w > 0 && h > 0) VncCursor(w, h, x.coerceAtMost(w - 1), y.coerceAtMost(h - 1), pixels)
+                    else VncCursor(w, h, x, y, pixels)
                 }
                 ENC_EXTENDED_DESKTOP_SIZE -> {       // -308: w/h are the new fb dims
                     val screens = din.readUnsignedByte(); skipFully(din, 3)

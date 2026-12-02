@@ -88,11 +88,24 @@ class VncCursorTest {
         assertTrue(VncClient.readFramebufferUpdate(input, IntArray(1), 1, ZrleDecoder()).cursor!!.pixels.isEmpty())
     }
 
-    @Test fun `oversized shapes and invalid hotspots fail before reading or allocating payload`() {
-        for (invalid in listOf(rect(65535, 65535), rect(1025, 1), rect(1, 1025), rect(1, 1, x = 1), rect(1, 1, y = 1))) {
+    @Test fun `oversized shapes fail before reading or allocating payload`() {
+        for (invalid in listOf(rect(65535, 65535), rect(1025, 1), rect(1, 1025))) {
             assertThrows(RfbProtocolException::class.java) {
                 VncClient.readFramebufferUpdate(ByteArrayInputStream(update(invalid)), IntArray(1), 1, ZrleDecoder())
             }
+        }
+    }
+
+    @Test fun `hotspot outside the shape is clamped into it and framing is kept`() {
+        val shape = byteArrayOf(1, 2, 3, 0, 4, 5, 6, 0, 0xC0.toByte())
+        for ((hx, hy) in listOf(2 to 0, 0 to 1, 65535 to 65535)) {
+            val input = ByteArrayInputStream(update(rect(2, 1, x = hx, y = hy, payload = shape)) + update())
+            val cursor = VncClient.readFramebufferUpdate(input, IntArray(1), 1, ZrleDecoder()).cursor!!
+            assertEquals(hx.coerceAtMost(1), cursor.hotspotX)
+            assertEquals(0, cursor.hotspotY)
+            assertEquals(2, cursor.pixels.size)
+            assertNull(VncClient.readFramebufferUpdate(input, IntArray(1), 1, ZrleDecoder()).cursor)
+            assertEquals(0, input.available())
         }
     }
 
