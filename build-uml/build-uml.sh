@@ -13,16 +13,27 @@ OUT=/out
 STRIP="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
 mkdir -p "$OUT" "$TREE"
 
+# Retries a network command a few times with a growing pause.
+retry() {
+    local attempt
+    for attempt in 1 2 3; do
+        "$@" && return 0
+        echo "retry: '$*' failed (attempt $attempt/3)" >&2
+        [ "$attempt" = 3 ] || sleep $((attempt * 10))
+    done
+    return 1
+}
+
 # GitHub only serves full object names, so expand an abbreviated pin through
 # the advertised refs.
 full="$UML_COMMIT"
 if [ "${#full}" -lt 40 ]; then
-    full=$(git ls-remote "$REPO_URL" | awk -v p="$UML_COMMIT" 'index($1, p) == 1 { print $1; exit }')
+    full=$(retry git ls-remote "$REPO_URL" | awk -v p="$UML_COMMIT" 'index($1, p) == 1 { print $1; exit }')
     [ -n "$full" ] || { echo "cannot expand $UML_COMMIT to a full commit id" >&2; exit 1; }
 fi
 cd "$TREE"
 git init -q
-git fetch -q --depth 1 "$REPO_URL" "$full"
+retry git fetch -q --depth 1 "$REPO_URL" "$full"
 git checkout -q FETCH_HEAD
 echo "UML tree at $(git rev-parse HEAD)"
 git apply "$HERE/kernel/memfd-physmem.patch"

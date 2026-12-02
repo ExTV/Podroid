@@ -8,6 +8,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# ./gradlew and the APK path below are relative to the repository root.
+cd "$SCRIPT_DIR"
 JNILIBS="${SCRIPT_DIR}/app/src/main/jniLibs/arm64-v8a"
 ASSETS="${SCRIPT_DIR}/app/src/main/assets"
 
@@ -20,7 +22,7 @@ NC='\033[0m' # No Color
 
 log() { printf "${BLUE}==>${NC} %s\n" "$*"; }
 warn() { printf "${YELLOW}WARNING:${NC} %s\n" "$*"; }
-error() { printf "${RED}ERROR:${NC} %s\n" "$*"; exit 1; }
+error() { printf "${RED}ERROR:${NC} %s\n" "$*" >&2; exit 1; }
 success() { printf "${GREEN}SUCCESS:${NC} %s\n" "$*"; }
 
 # ── Help ──────────────────────────────────────────────────────────────────────
@@ -31,21 +33,37 @@ Podroid Unified Build Tool
 Usage: $0 [command] [options]
 
 Commands:
-  all           Build everything (Kernel, Initramfs, Rootfs, QEMU, UML, APK)
+  all           Build everything (Kernel + Initramfs, Rootfs, QEMU, UML, APK)
   kernel        Build custom kernel only (podroid_kernel.config + Linux source)
   initramfs     Build custom kernel + Alpine VM initramfs (vmlinuz + initrd)
   rootfs        Build Alpine rootfs squashfs (alpine-rootfs.squashfs)
-  qemu          Build QEMU + podroid-bridge + podroid-launcher
+  qemu          Build QEMU + libslirp + podroid-bridge + podroid-launcher
   uml           Build UML kernels (4K/16K) + stubs + supervisor + GPL source tarball (out/)
-  apk           Build the Android APK (also builds libtermux.so via Gradle NDK)
-  deploy        Build APK, uninstall old version, and install to device
-  test          Perform full build, install, and automated boot validation
-  clean         Remove build artifacts and temporary containers
+  apk           Build the debug APK (also builds libtermux.so via Gradle NDK)
+  deploy        Build the debug APK and install it in place (adb install -r)
+  test          Build + install the debug APK, start the VM, wait for "Ready!"
+  clean         Remove Gradle outputs and the Podroid builder Docker images
 
 Options:
   --help        Show this help message
 
 EOF
+}
+
+# ── Prerequisites ─────────────────────────────────────────────────────────────
+require() {
+    local cmd
+    for cmd in "$@"; do
+        command -v "$cmd" >/dev/null 2>&1 || error "'$cmd' is required but not on PATH."
+    done
+}
+
+# Reads key=value from gradle.properties, failing loudly when it is missing.
+gradle_prop() {
+    local val
+    val=$(grep -E "^$1=" "${SCRIPT_DIR}/gradle.properties" | cut -d= -f2) || true
+    [ -n "$val" ] || error "$1 is not set in gradle.properties."
+    printf '%s\n' "$val"
 }
 
 # ── NDK Detection ─────────────────────────────────────────────────────────────
@@ -77,7 +95,7 @@ for i in range(e_phnum):
     off = e_phoff + i * e_phentsize
     if struct.unpack_from('<I', data, off)[0] == 1:
         aligns.append(struct.unpack_from('<Q', data, off + 48)[0])
-ok = all(a >= 16384 for a in aligns)
+ok = bool(aligns) and all(a >= 16384 for a in aligns)
 if not ok:
     print(f"FAILED: {path} is not 16KB page aligned!")
     sys.exit(1)
@@ -87,8 +105,9 @@ EOF
 # ── Build Functions ───────────────────────────────────────────────────────────
 
 build_kernel() {
+    require docker
     local kernel_ver
-    kernel_ver=$(grep -E '^podroidKernelVersion=' "${SCRIPT_DIR}/gradle.properties" | cut -d= -f2)
+    kernel_ver=$(gradle_prop podroidKernelVersion)
     log "Building custom kernel ${kernel_ver} for aarch64 (Docker)..."
     docker build --network=host \
         --build-arg "KERNEL_VERSION=${kernel_ver}" \
@@ -103,8 +122,9 @@ build_kernel() {
 }
 
 build_initramfs() {
+    require docker
     local kernel_ver
-    kernel_ver=$(grep -E '^podroidKernelVersion=' "${SCRIPT_DIR}/gradle.properties" | cut -d= -f2)
+    kernel_ver=$(gradle_prop podroidKernelVersion)
     log "Building custom kernel + Alpine Initramfs (Docker)..."
     docker build --network=host \
         --build-arg "KERNEL_VERSION=${kernel_ver}" \
@@ -121,9 +141,11 @@ build_initramfs() {
 }
 
 build_rootfs() {
+    require docker
     log "Building Alpine rootfs squashfs..."
     local sysver
-    sysver=$(grep -E '^[[:space:]]*versionCode[[:space:]]*=' "${SCRIPT_DIR}/app/build.gradle.kts" | grep -oE '[0-9]+' | head -1)
+    sysver=$(grep -E '^[[:space:]]*versionCode[[:space:]]*=' "${SCRIPT_DIR}/app/build.gradle.kts" | grep -oE '[0-9]+' | head -1) || true
+    [ -n "$sysver" ] || error "versionCode not found in app/build.gradle.kts (it becomes the guest system-version)."
 
     # docs/guide/ lives outside build-rootfs/, the Docker build context below,
     # so stage a fresh copy inside it for Dockerfile.rootfs to COPY in.
@@ -131,20 +153,25 @@ build_rootfs() {
     mkdir -p "${SCRIPT_DIR}/build-rootfs/docs-guide"
     cp "${SCRIPT_DIR}/docs/guide/"*.html "${SCRIPT_DIR}/docs/guide/style.css" "${SCRIPT_DIR}/build-rootfs/docs-guide/"
 
-    docker build -f "${SCRIPT_DIR}/build-rootfs/Dockerfile.rootfs" \
+    docker build --network=host -f "${SCRIPT_DIR}/build-rootfs/Dockerfile.rootfs" \
         -t podroid-rootfs:latest \
-        --build-arg "SYSTEM_VERSION=${sysver:-0}" \
+        --build-arg "SYSTEM_VERSION=${sysver}" \
         --output type=local,dest="${ASSETS}" \
         "${SCRIPT_DIR}/build-rootfs/"
-    success "Built ${ASSETS}/alpine-rootfs.squashfs ($(du -h "${ASSETS}/alpine-rootfs.squashfs" | cut -f1)), system-version ${sysver:-0}"
+    success "Built ${ASSETS}/alpine-rootfs.squashfs ($(du -h "${ASSETS}/alpine-rootfs.squashfs" | cut -f1)), system-version ${sysver}"
 }
 
 build_qemu() {
-    local qemu_ver
-    qemu_ver=$(grep -E '^podroidQemuVersion=' "${SCRIPT_DIR}/gradle.properties" | cut -d= -f2)
+    require docker python3
+    local qemu_ver kernel_ver
+    qemu_ver=$(gradle_prop podroidQemuVersion)
+    # The final stage also copies the kernel + initramfs (packer stage), so pin
+    # the same kernel version the kernel/initramfs targets use.
+    kernel_ver=$(gradle_prop podroidKernelVersion)
     log "Building QEMU ${qemu_ver} for Android ARM64 (Docker)..."
     
-    docker build --build-arg "QEMU_VERSION=${qemu_ver}" \
+    docker build --network=host --build-arg "QEMU_VERSION=${qemu_ver}" \
+        --build-arg "KERNEL_VERSION=${kernel_ver}" \
         -t podroid-qemu-builder --target final "${SCRIPT_DIR}"
         
     log "Extracting QEMU artifacts..."
@@ -160,13 +187,17 @@ build_qemu() {
     docker cp podroid-qemu-extract:/qemu/keymaps/.             "$ASSETS/qemu/keymaps/"
     docker rm podroid-qemu-extract >/dev/null
     
-    verify_16kb_align "$JNILIBS/libqemu-system-aarch64.so"
+    local f
+    for f in libqemu-system-aarch64.so libslirp.so libpodroid-bridge.so libpodroid-launcher.so; do
+        verify_16kb_align "$JNILIBS/$f"
+    done
     success "QEMU and bridge ready."
 }
 
 build_uml() {
+    require docker python3
     local commit
-    commit=$(grep -E '^podroidUmlKernelCommit=' "${SCRIPT_DIR}/gradle.properties" | cut -d= -f2)
+    commit=$(gradle_prop podroidUmlKernelCommit)
     log "Building UML kernels (4K + 16K pages) at ${commit} (Docker)..."
     docker build --network=host \
         --build-arg "UML_COMMIT=${commit}" \
@@ -198,6 +229,7 @@ build_apk() {
 }
 
 deploy_apk() {
+    require adb
     log "Deploying to device..."
     adb install -r app/build/outputs/apk/debug/app-debug.apk
     success "Deployed and ready."
@@ -206,12 +238,14 @@ deploy_apk() {
 run_boot_test() {
     local pkg="com.excp.podroid.debug"
     local activity="com.excp.podroid.MainActivity"
-    local timeout=60
+    # QEMU (TCG) first boot can take well over a minute; AVF's own timeout is 120s.
+    local timeout=180
     
     log "Starting Automated Boot Test..."
     
     # Check for device
-    adb devices 2>/dev/null | grep -q 'device$' || error "No device connected via ADB."
+    require adb
+    grep -q 'device$' <<<"$(adb devices 2>/dev/null)" || error "No device connected via ADB."
     
     # Build and Install
     build_apk
@@ -226,7 +260,12 @@ run_boot_test() {
     log "Launching App..."
     adb shell am start -n "$pkg/$activity" >/dev/null 2>&1
     
-    echo -e "${YELLOW}>>> PLEASE PRESS 'Start Podman' IN THE APP NOW <<<${NC}"
+    # Start the VM the same way automation does (VmControlReceiver); the app
+    # is in the foreground now, so the service start is allowed.
+    sleep 3
+    adb shell am broadcast -a com.excp.podroid.action.START_VM \
+        -n "$pkg/com.excp.podroid.service.VmControlReceiver" >/dev/null 2>&1 \
+        || warn "START_VM broadcast failed; start the VM in the app manually."
     
     # Poll console log
     log "Waiting for VM to boot (timeout: ${timeout}s)..."
@@ -234,7 +273,9 @@ run_boot_test() {
     for i in $(seq 1 "$timeout"); do
         local console
         console=$(adb shell run-as "$pkg" cat files/console.log 2>/dev/null || echo "")
-        if echo "$console" | grep -q "Ready!"; then
+        # Here-string, not echo | grep -q: grep -q exits on the first match and
+        # a large console.log would SIGPIPE echo, which pipefail reports as a miss.
+        if grep -q "Ready!" <<<"$console"; then
             boot_ok=true
             break
         fi
@@ -255,7 +296,7 @@ run_boot_test() {
     local errors=0
     local checks=("Loading kernel modules" "Network found" "Almost ready" "Ready!")
     for check in "${checks[@]}"; do
-        if echo "$console" | grep -q "$check"; then
+        if grep -q "$check" <<<"$console"; then
             success "Check passed: $check"
         else
             warn "Check FAILED: $check"
@@ -293,9 +334,14 @@ case "$1" in
     clean)
         log "Cleaning up..."
         ./gradlew clean
-        docker rmi podroid-builder podroid-qemu-builder podroid-uml-builder podroid-rootfs:latest 2>/dev/null || true
+        rm -rf "${SCRIPT_DIR}/build-rootfs/docs-guide"
+        if command -v docker >/dev/null 2>&1; then
+            docker rm -f podroid-kernel-extract podroid-extract podroid-qemu-extract podroid-uml-extract >/dev/null 2>&1 || true
+            docker rmi podroid-kernel-builder podroid-builder podroid-qemu-builder podroid-uml-builder podroid-rootfs:latest 2>/dev/null || true
+        fi
         success "Cleaned."
         ;;
+    --help|-h) show_help ;;
     *)
         show_help
         exit 1

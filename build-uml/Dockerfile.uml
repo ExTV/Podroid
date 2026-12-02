@@ -4,13 +4,18 @@
 FROM debian:trixie AS uml-builder
 ARG UML_COMMIT
 ARG NDK_VERSION=r29
+# sha256 of android-ndk-${NDK_VERSION}-linux.zip; override together with NDK_VERSION.
+ARG NDK_SHA256=4abbbcdc842f3d4879206e9695d52709603e52dd68d3c1fff04b3b5e7a308ecf
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git ca-certificates wget unzip make clang lld llvm bc bison flex \
     libssl-dev libelf-dev python3 zstd file xz-utils rsync cpio \
     && rm -rf /var/lib/apt/lists/*
 
-RUN wget -q https://dl.google.com/android/repository/android-ndk-${NDK_VERSION}-linux.zip -O /tmp/ndk.zip \
+# Download helper (retries + mirrors + sha256), from the "repo" named context.
+COPY --from=repo build-tools/fetch.sh /opt/fetch.sh
+RUN sh /opt/fetch.sh /tmp/ndk.zip "${NDK_SHA256}" \
+        https://dl.google.com/android/repository/android-ndk-${NDK_VERSION}-linux.zip \
     && unzip -q /tmp/ndk.zip -d /opt && mv /opt/android-ndk-${NDK_VERSION} /opt/ndk && rm /tmp/ndk.zip
 ENV NDK=/opt/ndk
 

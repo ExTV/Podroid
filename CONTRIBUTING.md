@@ -53,7 +53,7 @@ Component versions are pinned in one place each, so read the pin rather than tru
 | QEMU | `podroidQemuVersion` in `gradle.properties` |
 | Alpine | `ARG ALPINE_RELEASE` in `build-rootfs/Dockerfile.rootfs` |
 
-**`kernel` and `initramfs` pass `docker build --network=host`; `qemu` and `rootfs` do not.** Both of those stages `apt-get`/`apk`/`curl` packages from inside the container, and on some hosts the default bridge network's DNS does not resolve there, which shows up as `apt-get`/`apk` saying a package "has no installation candidate", or a `curl`/`wget` step failing outright. If that happens, rerun the failing stage's `docker build` by hand with `--network=host` added (see `build_qemu`/`build_rootfs` in `build-all.sh` for the exact command to replicate) rather than assuming the package is gone upstream.
+**Every `docker build` in `build-all.sh` passes `--network=host`.** The stages `apt-get`/`apk`/`curl`/`wget` from inside the container, and on some hosts the default bridge network's DNS does not resolve there, which shows up as `apt-get`/`apk` saying a package "has no installation candidate", or a download failing outright. Source tarballs are fetched through `build-tools/fetch.sh`, which retries, falls back to a mirror where one exists, and checks a pinned sha256; a checksum failure means the download changed, not that the network is flaky.
 
 Or, for the common case where you only changed Kotlin / UI code:
 
@@ -164,7 +164,8 @@ Podroid/
 ├── podroid-launcher.c                    exec wrapper tying QEMU's lifetime to the app
 ├── Dockerfile                            Kernel + initramfs + QEMU build pipeline
 ├── build-tools/                          Static assets used during Docker builds
-│   └── cross-android-aarch64.ini         Meson cross-compilation config
+│   ├── cross-android-aarch64.ini         Meson cross-compilation config
+│   └── fetch.sh                          Download helper: retries, mirrors, sha256
 ├── build-rootfs/                         Alpine squashfs build pipeline
 │   ├── Dockerfile.rootfs
 │   ├── build-rootfs.sh

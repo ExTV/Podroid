@@ -17,12 +17,15 @@ FROM alpine:3.24 AS builder
 
 ARG ALPINE_RELEASE=3.24.2
 ARG ALPINE_ARCH=aarch64
+# sha256 of the minirootfs tarball; update together with ALPINE_RELEASE.
+ARG ALPINE_MINIROOTFS_SHA256=9bf70a7f18ea44094cbb5f70c58f9af129c8214745743db0e68e5502cc2ce773
 
 RUN apk add --no-cache curl squashfs-tools tar openssl libcap-utils
 
 WORKDIR /work
-RUN curl -L -o minirootfs.tar.gz \
+RUN curl -fSL --retry 5 --retry-delay 10 --retry-all-errors --connect-timeout 30 -o minirootfs.tar.gz \
     "https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_RELEASE%.*}/releases/${ALPINE_ARCH}/alpine-minirootfs-${ALPINE_RELEASE}-${ALPINE_ARCH}.tar.gz" \
+ && echo "${ALPINE_MINIROOTFS_SHA256}  minirootfs.tar.gz" | sha256sum -c - \
  && mkdir rootfs \
  && tar -xzf minirootfs.tar.gz -C rootfs \
  && rm minirootfs.tar.gz
