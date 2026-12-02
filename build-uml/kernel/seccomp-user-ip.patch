@@ -1,0 +1,21 @@
+diff --git a/arch/arm64/um/asm/processor.h b/arch/arm64/um/asm/processor.h
+index 2d03bbea6..d5010e6c9 100644
+--- a/arch/arm64/um/asm/processor.h
++++ b/arch/arm64/um/asm/processor.h
+@@ -40,7 +40,15 @@ static inline void arch_copy_thread(struct arch_thread *from,
+ #define current_bp()						\
+ 	({ unsigned long bp; __asm__("mov %0, x29" : "=r" (bp)); bp; })
+ 
+-#define KSTK_EIP(tsk) KSTK_REG(tsk, HOST_PC)
++/*
++ * Podroid: KSTK_EIP is what seccomp reports as the instruction pointer and
++ * what SIGSYS carries as si_call_addr. It must be the guest user pc, as on
++ * native arm64, because sandboxes (Firefox, Chromium) check si_call_addr
++ * against the ucontext pc. KSTK_REG would give the UML kernel thread's saved
++ * jmp_buf instead. KSTK_ESP and KSTK_EBP stay kernel-side: the stack
++ * unwinder in asm/stacktrace.h needs those.
++ */
++#define KSTK_EIP(tsk) PT_REGS_IP(task_pt_regs(tsk))
+ #define KSTK_ESP(tsk) KSTK_REG(tsk, HOST_SP)
+ #define KSTK_EBP(tsk) KSTK_REG(tsk, HOST_X29)
+ 
