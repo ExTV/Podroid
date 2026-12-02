@@ -186,6 +186,10 @@ class UmlEngine @Inject constructor(
     }
 
     private val cleanedUp = AtomicBoolean(true)
+
+    /** A stop() that arrived before the supervisor was spawned; start() honors it. */
+    @Volatile
+    private var pendingStop = false
     private val startMutex = Mutex()
 
     private val proxySessionClient = ProxySessionClient(TAG)
@@ -244,6 +248,15 @@ class UmlEngine @Inject constructor(
         _state.value = VmState.Error(message)
     }
 
+    /** Ends a start() that was stopped before the supervisor spawned: Stopped, no outcome, no demotion. */
+    private fun finishStoppedBeforeSpawn() {
+        cleanedUp.set(true)
+        bootStartTime = 0L
+        _stopping.value = false
+        _state.value = VmState.Stopped
+        _bootStage.value = ""
+    }
+
     override suspend fun start(portForwards: List<PortForwardRule>, config: VmConfig) {
         startMutex.withLock {
             if (_state.value is VmState.Starting || _state.value is VmState.Running) {
@@ -256,6 +269,7 @@ class UmlEngine @Inject constructor(
             socketsTimedOut = false
             bootStartTime = System.currentTimeMillis()
             _stopping.value = false
+            pendingStop = false
             _state.value = VmState.Starting
         }
 
@@ -296,6 +310,12 @@ class UmlEngine @Inject constructor(
         listOf(serialSockPath, terminalSockPath, ctrlSockPath, qmpSocketPath, hostSockPath)
             .forEach { File(it).delete() }
 
+        if (pendingStop) {
+            Log.d(TAG, "Stop requested before spawn, not booting")
+            finishStoppedBeforeSpawn()
+            return
+        }
+
         try {
             val cmd = UmlCommandBuilder.build(
                 UmlLaunchParams(
@@ -323,6 +343,11 @@ class UmlEngine @Inject constructor(
 
             val proc = withContext(dispatcher) { pb.start() }
             process = proc
+            if (pendingStop) {
+                // stop() ran between the pre-spawn check and the assignment above.
+                _stopping.value = true
+                terminate(proc)
+            }
             _bootStage.value = "Booting kernel..."
 
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -359,8 +384,11 @@ class UmlEngine @Inject constructor(
                     lastExitCode = exitCode
                     Log.e(TAG, "UML died during startup, exit code: $exitCode")
                     lastOutcome = RunOutcome(false, _stopping.value, exitCode, false, outcomeTail())
-                    _state.value = VmState.Error(formatExitError(exitCode, outcomeTail()))
+                    val userStopped = _stopping.value
+                    val earlyState = if (userStopped) VmState.Stopped
+                        else VmState.Error(formatExitError(exitCode, outcomeTail()))
                     cleanup()
+                    _state.value = earlyState
                     return
                 }
                 if (File(serialSockPath).exists() && File(qmpSocketPath).exists()) {
@@ -430,9 +458,11 @@ class UmlEngine @Inject constructor(
      * "cad", up to 60 s for the guest to power off, then SIGKILL of its
      * process group). Escalate only if it is still alive after [STOP_GRACE_S].
      * start()'s waitFor() on the spawn thread drives cleanup() and the final
-     * state, as on QemuEngine.
+     * state, as on QemuEngine. A stop arriving before the process is spawned is
+     * recorded and honoured at spawn.
      */
     override fun stop() {
+        pendingStop = true
         val proc = process ?: return
         _stopping.value = true
         terminate(proc)

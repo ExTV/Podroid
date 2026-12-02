@@ -202,14 +202,25 @@ class PodroidService : Service() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
-        // App swiped from recents — stop the VM gracefully and tear the service
-        // down unconditionally. engine.stop() is a no-op if idle; doing this even
-        // in the Idle-before-Starting window prevents a swipe during early start
-        // from leaving a VM that starts with no UI, holding the WakeLock.
+        // App swiped from recents: stop the VM gracefully. engine.stop() is a
+        // no-op if idle. If the VM is idle the service is torn down immediately,
+        // which also covers the Idle-before-Starting window so a swipe during
+        // early start cannot leave a VM that starts with no UI, holding the
+        // WakeLock. If the VM is active, teardown is deferred (below) until the
+        // stop completes.
+        val wasActive = engine.state.value is VmState.Starting ||
+            engine.state.value is VmState.Running
         engine.stop()
-        releaseWakeLock()
-        stopForegroundCompat()
-        stopSelf()
+        if (wasActive) {
+            // Same deferral as ACTION_STOP: the stop includes a guest flush, so
+            // keep the WakeLock until the state observer sees Stopped/Error and
+            // runs teardown().
+            Log.d(TAG, "onTaskRemoved: VM active - deferring teardown to state observer")
+        } else {
+            releaseWakeLock()
+            stopForegroundCompat()
+            stopSelf()
+        }
     }
 
     private fun acquireWakeLock() {

@@ -368,8 +368,12 @@ class QemuEngine @Inject constructor(
                     val exitCode = proc.exitValue()
                     lastExitCode = exitCode
                     Log.e(TAG, "QEMU died during startup, exit code: $exitCode")
-                    _state.value = VmState.Error("QEMU exited with code $exitCode")
+                    // A user stop during startup is a clean Stopped, not an error.
+                    // Read the flag before cleanup() clears it.
+                    val earlyState = if (_stopping.value) VmState.Stopped
+                        else VmState.Error("QEMU exited with code $exitCode")
                     cleanup()
+                    _state.value = earlyState
                     return
                 }
                 if (File(serialSockPath).exists() && File(qmpSocketPath).exists()) {
