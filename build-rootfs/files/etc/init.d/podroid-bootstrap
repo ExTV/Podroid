@@ -76,12 +76,19 @@ start() {
         # never sees the host path. podroid.downloads=1 says sharing is on.
         if grep -qE '(^| )podroid\.downloads=1( |$)' /proc/cmdline 2>/dev/null; then
             mkdir -p /mnt/downloads 2>/dev/null
-            mount -t hostfs none /mnt/downloads 2>/dev/null
+            mount -t hostfs none /mnt/downloads 2>/dev/null \
+                || echo "WARN: Downloads share could not be mounted (hostfs)" > /dev/console
         fi
     elif ! grep -q 'podroid\.backend=avf' /proc/cmdline 2>/dev/null; then
         mkdir -p /mnt/downloads 2>/dev/null
-        mount -t 9p -o trans=virtio,version=9p2000.L,rw,msize=262144,cache=mmap,noatime \
-            downloads /mnt/downloads 2>/dev/null
+        if ! mount -t 9p -o trans=virtio,version=9p2000.L,rw,msize=262144,cache=mmap,noatime \
+            downloads /mnt/downloads 2>/dev/null; then
+            # Sharing off means no 9p device exists (silent, expected). Warn only
+            # when a bound virtio-9p device proves sharing was on.
+            if ls /sys/bus/virtio/drivers/9pnet_virtio/ 2>/dev/null | grep -q '^virtio'; then
+                echo "WARN: Downloads share could not be mounted (virtio-9p)" > /dev/console
+            fi
+        fi
     fi
 
     mkdir -p /dev/net 2>/dev/null

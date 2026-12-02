@@ -131,8 +131,20 @@ if ! mount -t ext4 -o rw,noatime,commit=1,barrier=1 "$PERSIST_DEV" /mnt/persist 
     # storage.img (first boot) gets mkfs.
     rc=0
     e2fsck -y "$PERSIST_DEV" > /dev/console 2>&1 || rc=$?
-    if [ "$rc" -ge 8 ] && [ -z "$(dd if="$PERSIST_DEV" bs=1M count=1 2>/dev/null | tr -d '\000' | head -c 1)" ]; then
-        mkfs.ext4 -q -F "$PERSIST_DEV"
+    # mkfs only when the node is a block device AND a full 1 MiB read succeeded
+    # AND every byte of it is zero. An unreadable or short device is NOT blank.
+    _blank=0
+    if [ "$rc" -ge 8 ] && [ -b "$PERSIST_DEV" ]; then
+        if dd if="$PERSIST_DEV" of=/run/persist-head bs=1M count=1 2>/dev/null \
+            && [ "$(wc -c < /run/persist-head 2>/dev/null || echo 0)" -eq 1048576 ] \
+            && [ -z "$(tr -d '\000' < /run/persist-head | head -c 1)" ]; then
+            _blank=1
+        fi
+        rm -f /run/persist-head
+    fi
+    if [ "$_blank" = 1 ]; then
+        mkfs.ext4 -q -F "$PERSIST_DEV" \
+            || { echo "FATAL: mkfs.ext4 ($PERSIST_DEV) failed" > /dev/console; exec sh; }
     elif [ "$rc" -ge 4 ]; then
         echo "FATAL: persistent ext4 ($PERSIST_DEV) could not be repaired (e2fsck rc=$rc); not reformatting, to keep the data" > /dev/console
         exec sh
@@ -158,11 +170,27 @@ mkdir -p /mnt/persist/upper /mnt/persist/work /mnt/persist/.podroid \
 # metacopy=on,redirect_dir=on,index=on, which bind the upper to the OLD lower.
 # We now use a PLAIN overlay (below), so before stacking we strip that legacy
 # metadata from the upper using the normalizer shipped in the (new) squashfs.
-# No-op on a fresh or already-normalized upper. Guarded so it runs at most once.
+# No-op on a fresh or already-normalized upper. Guarded by a marker file: it runs
+# until it succeeds (a failure is retried on up to 3 boots), then is marked done.
 if [ ! -f /mnt/persist/.podroid/normalized ]; then
-    echo "Normalizing overlay (one-time)..." > /dev/console
-    /mnt/lower/usr/local/bin/podroid-overlay-normalize /mnt/persist/upper /mnt/persist/work > /dev/console 2>&1 || true
-    : > /mnt/persist/.podroid/normalized
+    echo "Normalizing overlay..." > /dev/console
+    # Marker on success. A failed or missing normalizer must not stop the boot:
+    # it is retried on the next boot, but only up to 3 attempts (counter file) so
+    # a permanent failure does not walk the whole upper on every boot forever.
+    if /mnt/lower/usr/local/bin/podroid-overlay-normalize /mnt/persist/upper /mnt/persist/work > /dev/console 2>&1; then
+        : > /mnt/persist/.podroid/normalized || true
+    else
+        NORM_TRIES=$(cat /mnt/persist/.podroid/normalize-attempts 2>/dev/null) || NORM_TRIES=0
+        case "$NORM_TRIES" in ''|*[!0-9]*) NORM_TRIES=0 ;; esac
+        NORM_TRIES=$((NORM_TRIES + 1))
+        echo "$NORM_TRIES" > /mnt/persist/.podroid/normalize-attempts 2>/dev/null || true
+        if [ "$NORM_TRIES" -ge 3 ]; then
+            : > /mnt/persist/.podroid/normalized || true
+            echo "Overlay normalization gave up after 3 attempts; boot continues" > /dev/console
+        else
+            echo "WARN: overlay normalization failed; will retry next boot" > /dev/console
+        fi
+    fi
 fi
 
 echo "Stacking overlay..." > /dev/console

@@ -34,6 +34,7 @@
 
 static char metacopy_xattr[128];
 static char redirect_xattr[128];
+static int failures;
 
 /* Returns 1 if path has the named xattr, 0 otherwise. */
 static int has_xattr(const char *path, const char *name) {
@@ -43,7 +44,10 @@ static int has_xattr(const char *path, const char *name) {
 
 static void rm_rf(const char *path) {
     struct stat st;
-    if (lstat(path, &st) != 0) return;
+    if (lstat(path, &st) != 0) {
+        if (errno != ENOENT) failures++;
+        return;
+    }
     if (S_ISDIR(st.st_mode)) {
         DIR *d = opendir(path);
         if (d) {
@@ -56,36 +60,48 @@ static void rm_rf(const char *path) {
             }
             closedir(d);
         }
-        rmdir(path);
+        else failures++;
+        if (rmdir(path) != 0) failures++;
     } else {
-        unlink(path);
+        if (unlink(path) != 0) failures++;
     }
 }
 
 static void walk(const char *dir) {
     DIR *d = opendir(dir);
-    if (!d) return;
+    if (!d) {
+        failures++;
+        return;
+    }
     struct dirent *e;
     while ((e = readdir(d)) != NULL) {
         if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
         char path[4096];
         snprintf(path, sizeof(path), "%s/%s", dir, e->d_name);
         struct stat st;
-        if (lstat(path, &st) != 0) continue;
+        if (lstat(path, &st) != 0) {
+            failures++;
+            continue;
+        }
 
         if (!S_ISDIR(st.st_mode)) {
             /* metadata-only copy-up: its data was in the old lower. Remove so
              * the new lower's version surfaces. Real user files (no metacopy
              * xattr) are left alone. */
             if (has_xattr(path, metacopy_xattr)) {
-                if (unlink(path) != 0)
+                if (unlink(path) != 0) {
                     fprintf(stderr, "normalize: unlink %s: %s\n", path, strerror(errno));
+                    failures++;
+                }
             }
             continue;
         }
 
         /* Directory: clear a stale redirect so it merges naturally, then recurse. */
-        if (has_xattr(path, redirect_xattr)) lremovexattr(path, redirect_xattr);
+        if (has_xattr(path, redirect_xattr) && lremovexattr(path, redirect_xattr) != 0) {
+            fprintf(stderr, "normalize: removexattr %s: %s\n", path, strerror(errno));
+            failures++;
+        }
         walk(path);
     }
     closedir(d);
@@ -106,5 +122,5 @@ int main(int argc, char **argv) {
     rm_rf(index_path);
 
     walk(argv[1]);
-    return 0;
+    return failures ? 1 : 0;
 }

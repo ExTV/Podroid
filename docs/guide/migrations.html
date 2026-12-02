@@ -92,7 +92,7 @@
       <h2>One-time legacy normalization</h2>
       <p>Earlier releases mounted the overlay with <code>metacopy=on</code>/<code>index=on</code>/<code>redirect_dir=on</code>. These options record inode references from the lower in the upper, so the upper becomes tied to that specific lower image. Replacing the lower without clearing that state corrupts the overlay.</p>
 
-      <p>On the first boot after updating to a version that uses the plain overlay, <code>init-podroid</code> runs <code>podroid-overlay-normalize</code> before stacking the overlay. This tool strips the metacopy and redirect xattrs from any upper entries that carry them, making the upper safe to use with the new lower. It runs once - a marker file at <code>/mnt/persist/.podroid/normalized</code> prevents it from running again. On a fresh install there is nothing to normalize and the tool exits immediately.</p>
+      <p>On the first boot after updating to a version that uses the plain overlay, <code>init-podroid</code> runs <code>podroid-overlay-normalize</code> before stacking the overlay. This tool strips the metacopy and redirect xattrs from any upper entries that carry them, making the upper safe to use with the new lower. It runs until it succeeds, for at most 3 boots, and is then marked done - a marker file at <code>/mnt/persist/.podroid/normalized</code> prevents it from running again. On a fresh install there is nothing to normalize and the tool exits immediately.</p>
 
       <div class="callout note">
         <span class="label">Conservative by design</span>

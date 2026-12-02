@@ -24,6 +24,12 @@ start() {
     echo "Starting SSH..." > /dev/console
     echo "Almost ready..." > /dev/console
     echo "Ready!" > /dev/console
+
+    # Discard freed blocks of the persistent ext4 so storage.img can shrink on
+    # the Android side. Detached, low priority, silent: it can never delay or
+    # fail the boot, and a backend without discard support just ignores it.
+    # /mnt/persist is the mount init-podroid moved into the new root.
+    ( nice fstrim /mnt/persist > /dev/null 2>&1 < /dev/null & )
     return 0
 }
 
