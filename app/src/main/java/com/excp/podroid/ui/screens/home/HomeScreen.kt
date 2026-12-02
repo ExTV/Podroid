@@ -176,7 +176,7 @@ fun HomeScreen(
                             android.widget.Toast.LENGTH_LONG,
                         ).show()
                     }
-                    viewModel.dismissUpdate()
+                    viewModel.hideUpdate()
                 }) { Text(stringResource(R.string.download)) }
             },
             dismissButton = {

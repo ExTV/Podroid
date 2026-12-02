@@ -37,12 +37,19 @@ internal fun shouldCheck(now: Long, lastCheck: Long, validityMs: Long): Boolean 
 /**
  * Timestamp to persist after a failed update check so [shouldCheck] re-opens the
  * gate at the right time. A definitive outcome (GitHub was actually reached)
- * backs off the full [validityMs]. A transient failure (offline / DNS / timeout)
- * is back-dated so the existing validity gate re-opens after only [retryFloorMs]
+ * backs off the full [validityMs]. A transient failure (offline / DNS / timeout
+ * / HTTP error status) is back-dated so the existing validity gate re-opens after only [retryFloorMs]
  * instead of a full day — one offline launch must not suppress the check for 24h.
  */
 internal fun backoffStamp(now: Long, transient: Boolean, validityMs: Long, retryFloorMs: Long): Long =
     if (transient) now - validityMs + retryFloorMs else now
+
+/**
+ * Whether a finished check should persist its timestamp. A newer version the user
+ * has not answered must not be hidden by the 24h gate on the next app start, so
+ * only "up to date" and "already dismissed" outcomes record the check time.
+ */
+internal fun shouldStampCheck(newer: Boolean, dismissed: Boolean): Boolean = !newer || dismissed
 
 /**
  * Returns true if `latest` is a higher version than `current`. Compares the
@@ -150,10 +157,11 @@ class UpdateRepository @Inject constructor(
 
             val code = connection.responseCode
             if (code !in 200..299) {
-                // Consume error body so the connection can be reused, then back off.
+                // Consume error body so the connection can be reused, then fail
+                // like a transient network error: logged with the status and
+                // retried after the short floor (rate limits and 5xx pass).
                 runCatching { connection.errorStream?.bufferedReader()?.use { it.readText() } }
-                context.dataStore.edit { it[lastCheckKey] = now }
-                return@withContext null
+                throw java.io.IOException("update check HTTP $code")
             }
 
             val json = connection.inputStream.bufferedReader().use { it.readText() }
@@ -167,12 +175,14 @@ class UpdateRepository @Inject constructor(
                 return@withContext null
             }
 
-            context.dataStore.edit { it[lastCheckKey] = now }
-
             // Build-type suffix (`-debug`) is decoration, not a prerelease — strip it so
             // 1.1.7-debug compares equal to the 1.1.7 release tag instead of "older".
             val normalizedCurrent = currentVersion.removeSuffix("-debug")
-            if (isNewer(tag, normalizedCurrent)) UpdateInfo(tag, url) else null
+            val newer = isNewer(tag, normalizedCurrent)
+            if (shouldStampCheck(newer, newer && isDismissed(tag))) {
+                context.dataStore.edit { it[lastCheckKey] = now }
+            }
+            if (newer) UpdateInfo(tag, url) else null
         } catch (c: kotlinx.coroutines.CancellationException) {
             // Coroutine cancellation is not a check failure — don't record a
             // timestamp (which would back off a check the user may retry) and
@@ -182,8 +192,8 @@ class UpdateRepository @Inject constructor(
             // Network/DataStore/JSON error: log it (a changed GitHub response or
             // JSON shape was previously failing invisibly) and record a timestamp
             // to back off on the next launch. A transient network failure
-            // (offline / DNS / timeout — all IOException) only earns the short
-            // retry floor; a non-IO error means GitHub was reached but returned
+            // (offline / DNS / timeout, or an HTTP error status, which is thrown
+            // as an IOException) only earns the short retry floor; a non-IO error means GitHub was reached but returned
             // something unusable, so it keeps the full 24h backoff.
             android.util.Log.w("UpdateRepository", "update check failed", e)
             val stamp = backoffStamp(now, transient = e is java.io.IOException, cacheValidityMs, retryFloorMs)

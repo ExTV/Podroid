@@ -194,6 +194,12 @@ class HomeViewModel @Inject constructor(
     fun switchToQemuAndRetry() {
         viewModelScope.launch {
             settingsRepository.setEngineSelection(com.excp.podroid.engine.EngineSelection.QEMU)
+            // EngineHolder swaps engines asynchronously; restarting before QEMU is
+            // installed would boot the previous backend again.
+            val swapped = withTimeoutOrNull(5_000) { engine.backendIdFlow.first { it == "qemu" } }
+            if (swapped == null) {
+                android.util.Log.w("HomeViewModel", "engine swap to qemu not observed within 5s; restarting anyway")
+            }
             restartVm()
         }
     }
@@ -222,6 +228,11 @@ class HomeViewModel @Inject constructor(
                 android.util.Log.w("HomeViewModel", "update check failed", e)
             }
         }
+    }
+
+    /** Close the dialog for this session without recording a dismissal ("Download"). */
+    fun hideUpdate() {
+        _updateInfo.value = null
     }
 
     fun dismissUpdate() {

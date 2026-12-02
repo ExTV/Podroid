@@ -149,4 +149,21 @@ class UpdateRepositoryTest {
         assertFalse(isNewer("1.2.0-rc1", "1.2.0-rc99999999999999999999"))
         assertTrue(isNewer("1.2.0-rc99999999999999999999", "1.2.0-rc1"))
     }
+
+    // shouldStampCheck: an unanswered newer version must not be hidden for 24h.
+
+    @Test
+    fun `shouldStampCheck stamps when up to date`() {
+        assertTrue(shouldStampCheck(newer = false, dismissed = false))
+    }
+
+    @Test
+    fun `shouldStampCheck does not stamp a newer undismissed version`() {
+        assertFalse(shouldStampCheck(newer = true, dismissed = false))
+    }
+
+    @Test
+    fun `shouldStampCheck stamps a newer version that is already dismissed`() {
+        assertTrue(shouldStampCheck(newer = true, dismissed = true))
+    }
 }
