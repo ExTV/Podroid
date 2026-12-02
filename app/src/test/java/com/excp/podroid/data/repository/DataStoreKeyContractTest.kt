@@ -49,6 +49,7 @@ class DataStoreKeyContractTest {
         SettingsRepository.KEY_AVF_HINT_DISMISSED.name to "avf_hint_dismissed",
         SettingsRepository.KEY_AVF_VERBOSE_LOGGING.name to "avf_verbose_logging",
         SettingsRepository.KEY_AVF_CPU_CAP.name to "avf_cpu_cap",
+        SettingsRepository.KEY_AVF_CPU_CAP_STAMP.name to "avf_cpu_cap_stamp",
         SettingsRepository.KEY_USB_PASSTHROUGH_ENABLED.name to "usb_passthrough_enabled",
         SettingsRepository.KEY_LOAD_BALANCE_ENABLED.name to "load_balance_enabled",
         SettingsRepository.KEY_BANDWIDTH_MBPS.name to "bandwidth_mbps",

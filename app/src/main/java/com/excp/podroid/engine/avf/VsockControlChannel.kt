@@ -147,10 +147,26 @@ class VsockControlChannel(
         open()
     }
 
-    @Synchronized private fun sendOrQueue(line: String) {
+    /**
+     * Returns true when [line] was written or queued for the connect drain,
+     * false when it was dropped (failed write, channel closed or given up,
+     * queue full).
+     */
+    @Synchronized private fun sendOrQueue(line: String): Boolean {
         val w = writer
-        when {
-            w != null -> writeLine(w, line)
+        return when {
+            w != null -> {
+                val ok = writeLine(w, line)
+                // writeLine re-armed the connect loop; queue the failed RESIZE so
+                // the reconnect's drain sends the last wanted geometry once.
+                // Queued from here only (not from the drain), so a channel whose
+                // writes keep failing cannot loop on it.
+                if (!ok && line.startsWith("RESIZE ")) {
+                    pending.removeAll { it.startsWith("RESIZE ") }
+                    pending.add(line)
+                }
+                ok
+            }
             closed || gaveUp -> {
                 // Channel will never connect (gave up) or is shutting down:
                 // drop with a single warning instead of growing `pending`.
@@ -158,19 +174,25 @@ class VsockControlChannel(
                     warnedUnavailable = true
                     Log.w(TAG, "control channel unavailable; dropping commands (first: $line)")
                 }
+                false
             }
             // Coalesce RESIZE: only the most recent geometry matters, so replace
             // any queued RESIZE rather than appending a new one per slide event.
             line.startsWith("RESIZE ") -> {
                 pending.removeAll { it.startsWith("RESIZE ") }
                 pending.add(line)
+                true
             }
-            pending.size >= MAX_PENDING -> Log.w(TAG, "pending queue full ($MAX_PENDING); dropping: $line")
+            pending.size >= MAX_PENDING -> {
+                Log.w(TAG, "pending queue full ($MAX_PENDING); dropping: $line")
+                false
+            }
             else -> pending.add(line)
         }
     }
 
-    fun sendResize(rows: Int, cols: Int)             = sendOrQueue("RESIZE $rows $cols")
+    /** True if the RESIZE was written or queued; see [sendOrQueue]. */
+    fun sendResize(rows: Int, cols: Int): Boolean    = sendOrQueue("RESIZE $rows $cols")
     fun addForward(vport: Int, proto: String, host: String, gport: Int) = sendOrQueue("ADD $vport $proto $host $gport")
     fun removeForward(vport: Int)                    = sendOrQueue("REMOVE $vport")
 

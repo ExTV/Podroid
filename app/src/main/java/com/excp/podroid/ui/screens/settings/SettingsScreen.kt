@@ -74,6 +74,7 @@ import com.excp.podroid.data.repository.PortForwardRepository
 import com.excp.podroid.data.repository.PortForwardRule
 import com.excp.podroid.engine.EngineSelection
 import com.excp.podroid.engine.VmState
+import com.excp.podroid.engine.avf.AvfCpuPolicy
 import com.excp.podroid.engine.avf.AvfDiagnostics
 import com.excp.podroid.engine.uml.UmlInfo
 import com.excp.podroid.engine.uml.umlRetryOffered
@@ -151,6 +152,7 @@ fun SettingsScreen(
     val isUsbPassthroughAvailable = activeBackendId == "qemu"
     val backendFallback by viewModel.backendFallback.collectAsStateWithLifecycle()
     val avfUsable by viewModel.avfUsable.collectAsStateWithLifecycle()
+    val avfCpuCap by viewModel.avfCpuCap.collectAsStateWithLifecycle()
     val umlInfo by viewModel.umlInfo.collectAsStateWithLifecycle()
 
     val runAvfDiagnostic: () -> Unit = {
@@ -257,6 +259,7 @@ fun SettingsScreen(
                     onVmRamChange = viewModel::setVmRamMb,
                     vmCpus = ui.vmCpus,
                     onVmCpusChange = viewModel::setVmCpus,
+                    avfCpuCap = if (activeBackendId == "avf") avfCpuCap else AvfCpuPolicy.NO_CAP,
                     bandwidthMbps = ui.bandwidthMbps,
                     onBandwidthChange = viewModel::setBandwidthMbps,
                     storageSizeGb = ui.storageSizeGb,
@@ -407,9 +410,13 @@ fun SettingsScreen(
                     } else if (ui.engineSelection == EngineSelection.AUTO) {
                         // Not an error: Auto did its job and kept the VM on QEMU
                         // because this device's AVF build has networking off
-                        // (#43). Plain secondary text, not the AVF-forced error
+                        // (#43) or because AVF is known to freeze this chipset.
+                        // Plain secondary text, not the AVF-forced error
                         // styling above.
-                        backendFallback?.takeIf { it == R.string.backend_fallback_reason_network }?.let { reasonResId ->
+                        backendFallback?.takeIf {
+                            it == R.string.backend_fallback_reason_network ||
+                                it == R.string.backend_fallback_reason_host_hang
+                        }?.let { reasonResId ->
                             Spacer(Modifier.height(PodroidTokens.Spacing.XS))
                             Text(
                                 text = stringResource(reasonResId),
@@ -549,6 +556,7 @@ private fun VmResourcesSection(
     onVmRamChange: (Int) -> Unit,
     vmCpus: Int,
     onVmCpusChange: (Int) -> Unit,
+    avfCpuCap: Int,
     bandwidthMbps: Int,
     onBandwidthChange: (Int) -> Unit,
     storageSizeGb: Int,
@@ -585,6 +593,9 @@ private fun VmResourcesSection(
         currentCpus = vmCpus,
         onChange = onVmCpusChange,
         enabled = vmNotRunning && !loadBalanceEnabled,
+        capNote = if (avfCpuCap > AvfCpuPolicy.NO_CAP && avfCpuCap < vmCpus) {
+            stringResource(R.string.settings_avf_cpu_cap_note, avfCpuCap)
+        } else null,
     )
     VmBandwidthChips(
         currentMbps = bandwidthMbps,

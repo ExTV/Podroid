@@ -206,7 +206,6 @@ class AvfEngine @Inject constructor(
     private var resizeDebounceJob: kotlinx.coroutines.Job? = null
 
     val terminalSockPath: String get() = "${context.filesDir.absolutePath}/avf-terminal.sock"
-    val ctrlSockPath: String get() = "${context.filesDir.absolutePath}/avf-ctrl.sock"
 
     // Per-run detector (re-created each launchAttempt, not reset-and-reused).
     // A fresh instance means a prior run's still-draining ConsoleFanout pump
@@ -264,9 +263,10 @@ class AvfEngine @Inject constructor(
         val resize = pendingResize
         if (resize != null) {
             pendingResize = null
-            ctl.sendResize(resize.first, resize.second)
-            lastSentRows = resize.first
-            lastSentCols = resize.second
+            if (ctl.sendResize(resize.first, resize.second)) {
+                lastSentRows = resize.first
+                lastSentCols = resize.second
+            }
         }
         if (lastConfig?.storageAccessEnabled == true) {
             // Assign `downloadsShare` BEFORE calling start() (mirrors `control =
@@ -622,8 +622,9 @@ class AvfEngine @Inject constructor(
                 return@post
             }
             val sess = TerminalBridge.newSession(
-                context, terminalSockPath, ctrlSockPath, proxySessionClient,
+                context, terminalSockPath, ctrlSock = null, client = proxySessionClient,
                 onResize = { rows, cols -> sendResizeDebounced(rows, cols) },
+                skipKick = true,
             )
             terminalSession = sess
             Log.d(TAG, "AVF bridge auto-spawned (resize-notifying)")
@@ -801,9 +802,12 @@ class AvfEngine @Inject constructor(
             } ?: return@launch
             // sendResize queues if the connect retry hasn't completed yet —
             // no need to gate on isOpen.
-            ctl.sendResize(rows, cols)
-            lastSentRows = rows
-            lastSentCols = cols
+            // Record the geometry only when the channel took it, so a dropped
+            // RESIZE is retried by the next resize call instead of deduped away.
+            if (ctl.sendResize(rows, cols)) {
+                lastSentRows = rows
+                lastSentCols = cols
+            }
         }
     }
 
@@ -833,8 +837,10 @@ class AvfEngine @Inject constructor(
             throw IllegalStateException("podroid-bridge not found at ${bridgeExe.absolutePath}")
         }
         val sess = TerminalBridge.newSession(
-            context, terminalSockPath, ctrlSockPath, proxySessionClient,
+            context, terminalSockPath, ctrlSock = null, client = proxySessionClient,
             onResize = { rows, cols -> sendResizeDebounced(rows, cols) },
+            // Before Running, getty does not exist yet and would read the kick as an empty login.
+            skipKick = _state.value !is VmState.Running,
         )
         terminalSession = sess
         return sess
@@ -999,6 +1005,8 @@ class AvfEngine @Inject constructor(
         // per-device cap discovered by a prior early-boot reset (issue #29).
         // attemptedCpus feeds the onStopped fallback ladder.
         val cpuCap = runCatching { settingsRepository.getAvfCpuCapSnapshot() }
+            .onFailure { if (it is CancellationException) throw it }
+            .onFailure { Log.w(TAG, "reading AVF cpu cap failed; using no cap", it) }
             .getOrDefault(AvfCpuPolicy.NO_CAP)
         val effectiveCpus = AvfCpuPolicy.effectiveCpus(config.cpus, cpuCap)
         attemptedCpus = effectiveCpus

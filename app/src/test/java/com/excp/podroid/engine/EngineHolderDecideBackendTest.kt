@@ -236,6 +236,48 @@ class EngineHolderDecideBackendTest {
     }
 
     @Test
+    fun `auto with usable AVF and hang risk picks qemu with HOST_HANG_RISK`() =
+        assertEquals(
+            "qemu" to FallbackReason.HOST_HANG_RISK,
+            decideBackend(EngineSelection.AUTO, avfUsable = true, protectedOnly = false, networkAvailable = true, avfHangRisk = true),
+        )
+
+    @Test
+    fun `hang risk takes precedence over network disabled`() =
+        assertEquals(
+            "qemu" to FallbackReason.HOST_HANG_RISK,
+            decideBackend(EngineSelection.AUTO, avfUsable = true, protectedOnly = false, networkAvailable = false, avfHangRisk = true),
+        )
+
+    @Test
+    fun `forced avf with hang risk stays avf`() =
+        assertEquals(
+            "avf" to null,
+            decideBackend(EngineSelection.AVF, avfUsable = true, protectedOnly = false, networkAvailable = true, avfHangRisk = true),
+        )
+
+    @Test
+    fun `uml not passed with hang risk falls back to qemu`() =
+        assertEquals(
+            "qemu",
+            decideBackend(EngineSelection.UML, avfUsable = true, protectedOnly = false, networkAvailable = true, avfHangRisk = true).first,
+        )
+
+    @Test
+    fun `hang risk with unusable AVF is a plain qemu pick`() =
+        assertEquals(
+            "qemu" to null,
+            decideBackend(EngineSelection.AUTO, avfUsable = false, protectedOnly = false, networkAvailable = true, avfHangRisk = true),
+        )
+
+    @Test
+    fun `hang risk fallback maps to its dedicated resource`() =
+        assertEquals(
+            R.string.backend_fallback_reason_host_hang,
+            fallbackReasonResId(FallbackReason.HOST_HANG_RISK, report()),
+        )
+
+    @Test
     fun `network feature probe skipped for forced qemu`() {
         assertFalse(shouldProbeNetworkFeature(EngineSelection.QEMU, avfUsable = true))
     }
@@ -260,19 +302,19 @@ class EngineHolderDecideBackendTest {
         assertEquals("uml" to null, decideBackend(EngineSelection.UML, avfUsable = true, protectedOnly = false, networkAvailable = true, umlStatus = UmlStatus.PASSED))
 
     @Test fun umlSelectedProbeFailed_fallsBackToAvfWhenUsable() =
-        assertEquals("avf" to FallbackReason.UML_PROBE_FAILED, decideBackend(EngineSelection.UML, true, false, true, UmlStatus.FAILED))
+        assertEquals("avf" to FallbackReason.UML_PROBE_FAILED, decideBackend(EngineSelection.UML, true, false, true, umlStatus = UmlStatus.FAILED))
 
     @Test fun umlSelectedDemoted_fallsBackToQemuWithoutAvf() =
-        assertEquals("qemu" to FallbackReason.UML_DEMOTED, decideBackend(EngineSelection.UML, false, false, true, UmlStatus.DEMOTED))
+        assertEquals("qemu" to FallbackReason.UML_DEMOTED, decideBackend(EngineSelection.UML, false, false, true, umlStatus = UmlStatus.DEMOTED))
 
     @Test fun umlSelectedNotProbed_doesNotPickUml() =
-        assertEquals("qemu" to FallbackReason.UML_PROBE_FAILED, decideBackend(EngineSelection.UML, false, false, true, UmlStatus.NOT_PROBED))
+        assertEquals("qemu" to FallbackReason.UML_PROBE_FAILED, decideBackend(EngineSelection.UML, false, false, true, umlStatus = UmlStatus.NOT_PROBED))
 
     @Test fun autoIgnoresUmlInRelease1() =
-        assertEquals("qemu" to null, decideBackend(EngineSelection.AUTO, false, false, true, UmlStatus.PASSED))
+        assertEquals("qemu" to null, decideBackend(EngineSelection.AUTO, false, false, true, umlStatus = UmlStatus.PASSED))
 
     @Test fun umlFallbackHonorsAvfNetworkDisabled() =
-        assertEquals("qemu" to FallbackReason.UML_PROBE_FAILED, decideBackend(EngineSelection.UML, true, false, false, UmlStatus.FAILED))
+        assertEquals("qemu" to FallbackReason.UML_PROBE_FAILED, decideBackend(EngineSelection.UML, true, false, false, umlStatus = UmlStatus.FAILED))
 
     @Test
     fun `a uml start awaits leftover uml processes like any other start`() {

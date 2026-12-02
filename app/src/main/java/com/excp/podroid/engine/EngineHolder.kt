@@ -28,6 +28,7 @@ import com.excp.podroid.data.repository.SettingsRepository
 import com.excp.podroid.engine.avf.AvfCapabilities
 import com.excp.podroid.engine.avf.AvfDiagnostics
 import com.excp.podroid.engine.avf.AvfEngine
+import com.excp.podroid.engine.avf.AvfHostQuirks
 import com.excp.podroid.engine.avf.AvfReflect
 import com.excp.podroid.engine.avf.AvfReport
 import com.excp.podroid.engine.uml.UmlCommandBuilder
@@ -132,7 +133,8 @@ class EngineHolder @Inject constructor(
     // Non-null while the current pick's backend differs from what the raw
     // selection would naively suggest: either a forced-AVF selection fell
     // back to QEMU, or an AUTO selection avoided AVF because the OEM build
-    // has networking compiled out (FallbackReason.NETWORK_DISABLED, #43).
+    // has networking compiled out (FallbackReason.NETWORK_DISABLED, #43) or
+    // the SoC is known to hang under AVF (FallbackReason.HOST_HANG_RISK).
     // The @StringRes ID of the reason (see FallbackReason / pick()). Keep the
     // ID unresolved until the UI renders it so a locale change cannot leave
     // this in-memory state with text from the old locale. Updated at the same
@@ -158,13 +160,20 @@ class EngineHolder @Inject constructor(
     // removed during the boot window is still torn down.
     @Volatile private var launchRules: Set<PortForwardRule> = emptySet()
 
+    // The persisted (DataStore) rules as they were when launchRules was built.
+    // Implicit forwards are classified against this, not against the rules at the
+    // →Running edge, so a user rule deleted while the VM booted is not mistaken
+    // for an implicit always-on forward and kept forever.
+    @Volatile private var persistedRulesAtLaunch: Set<PortForwardRule> = emptySet()
+
     // Always-on forwards that PodroidService injects into the launch set but
     // never persists to the DataStore (SSH 9922→22 when enabled, plus the X11
     // viewer's VNC 5900 and audio 4713). They live in launchRules but not in the
     // DataStore `rules`, so a diff of `desired = rules` computes them as removed
     // on the first →Running edge and tears them down — racing the engine's own
     // initial setup, which surfaced as intermittent SSH/VNC/audio dropout.
-    // Captured once on the →Running edge (launchRules - rules) and folded into
+    // Captured once on the →Running edge (classifyImplicitRules(launchRules,
+    // persistedRulesAtLaunch)) and folded into
     // `desired` so they are never removed; explicit user rules still diff live.
     @Volatile private var implicitRules: Set<PortForwardRule> = emptySet()
 
@@ -259,7 +268,7 @@ class EngineHolder @Inject constructor(
                     // diff. Capture them once here so they can be folded into
                     // `desired` below — without this they'd be computed as
                     // removed and race the engine's initial setup.
-                    implicitRules = launchRules - rules
+                    implicitRules = classifyImplicitRules(launchRules, persistedRulesAtLaunch)
                     wasRunning = true
                 }
                 // Persisted user rules plus the implicit always-on forwards, so
@@ -335,8 +344,10 @@ class EngineHolder @Inject constructor(
             runCatching { AvfReflect.isNetworkFeatureEnabled(AvfReflect.manager(context)) }
                 .getOrDefault(true)
         } else true
+        val avfHangRisk = android.os.Build.VERSION.SDK_INT >= 31 &&
+            AvfHostQuirks.autoAvoidsAvf(android.os.Build.SOC_MODEL)
         val umlStatus = if (sel == EngineSelection.UML) currentUmlStatus() else UmlStatus.NOT_PROBED
-        val (backendId, decidedReason) = decideBackend(sel, avfUsable, protectedOnly, networkAvailable, umlStatus)
+        val (backendId, decidedReason) = decideBackend(sel, avfUsable, protectedOnly, networkAvailable, avfHangRisk, umlStatus)
         // Not probed yet is not a failure: start() probes before the first UML boot.
         val fallbackReason =
             if (sel == EngineSelection.UML && umlStatus == UmlStatus.NOT_PROBED) null else decidedReason
@@ -361,6 +372,10 @@ class EngineHolder @Inject constructor(
                 TAG,
                 "AVF networking compiled out by this device's OEM build " +
                     "(isFeatureEnabled(com.android.kvm.NETWORK)=false); AUTO falling back to QEMU."
+            )
+            FallbackReason.HOST_HANG_RISK -> android.util.Log.w(
+                TAG,
+                "AVF is known to hang hosts with SoC ${android.os.Build.SOC_MODEL}; AUTO falling back to QEMU."
             )
             FallbackReason.UML_PROBE_FAILED, FallbackReason.UML_DEMOTED -> android.util.Log.w(
                 TAG,
@@ -518,6 +533,7 @@ class EngineHolder @Inject constructor(
         } catch (e: Exception) {
             android.util.Log.w(TAG, "first pick failed; recovering for start()", e)
             runCatching { pick(settings.getEngineSelectionSnapshot()) }
+                .onFailure { android.util.Log.w(TAG, "second pick failed; falling back to the seed engine", it) }
                 .getOrElse { PickResult(_currentFlow.value, null) }
         }
         publishFirstPick(picked)
@@ -525,6 +541,7 @@ class EngineHolder @Inject constructor(
         // this engine started so its state passes through un-normalized. Read
         // `current` once: a concurrent swap between the two reads would mark
         // one engine started while starting the other.
+        persistedRulesAtLaunch = this.portForwards.getRulesSnapshot().toSet()
         launchRules = portForwards.toSet()
         val eng = vmMutex.withLock {
             if (lastPickedSelection == EngineSelection.UML && !prepareUml()) return
@@ -811,10 +828,10 @@ class EngineHolder @Inject constructor(
         private const val UML_RECORD_READ_TIMEOUT_MS = 2_000L
 
         /** Coarse reason a forced-AVF selection fell back to QEMU, or (for
-         *  NETWORK_DISABLED) an AUTO selection avoided AVF. Protected-only
+         *  NETWORK_DISABLED or HOST_HANG_RISK) an AUTO selection avoided AVF. Protected-only
          *  devices get their own value because pick() already logs them on a
          *  dedicated branch (a signed pvmfw kernel can never appear later). */
-        enum class FallbackReason { UNAVAILABLE, PROTECTED_ONLY, NETWORK_DISABLED, UML_PROBE_FAILED, UML_DEMOTED }
+        enum class FallbackReason { UNAVAILABLE, PROTECTED_ONLY, NETWORK_DISABLED, HOST_HANG_RISK, UML_PROBE_FAILED, UML_DEMOTED }
 
         /**
          * Select the localized reason resource for a backend fallback. The
@@ -825,6 +842,7 @@ class EngineHolder @Inject constructor(
         internal fun fallbackReasonResId(reason: FallbackReason, probe: AvfReport): Int = when {
             reason == FallbackReason.PROTECTED_ONLY -> R.string.backend_fallback_reason_protected_only
             reason == FallbackReason.NETWORK_DISABLED -> R.string.backend_fallback_reason_network
+            reason == FallbackReason.HOST_HANG_RISK -> R.string.backend_fallback_reason_host_hang
             reason == FallbackReason.UML_PROBE_FAILED -> R.string.backend_fallback_reason_uml_probe
             reason == FallbackReason.UML_DEMOTED -> R.string.backend_fallback_reason_uml_demoted
             !probe.featureSupported -> R.string.backend_fallback_reason_feature
@@ -874,13 +892,15 @@ class EngineHolder @Inject constructor(
          * [networkAvailable] is #43's OEM networking check
          * (isFeatureEnabled(com.android.kvm.NETWORK)); it only steers the AUTO
          * path - a forced AVF selection stays AVF even when it's false, since
-         * the user explicitly asked for that backend.
+         * the user explicitly asked for that backend. [avfHangRisk] (see
+         * AvfHostQuirks) likewise steers only AUTO, and takes precedence.
          */
         fun decideBackend(
             selection: EngineSelection,
             avfUsable: Boolean,
             protectedOnly: Boolean,
             networkAvailable: Boolean,
+            avfHangRisk: Boolean = false,
             umlStatus: UmlStatus = UmlStatus.NOT_PROBED,
         ): Pair<String, FallbackReason?> = when {
             selection == EngineSelection.QEMU -> "qemu" to null
@@ -888,7 +908,7 @@ class EngineHolder @Inject constructor(
             // whatever AUTO would pick and say why UML was skipped.
             selection == EngineSelection.UML && umlStatus == UmlStatus.PASSED -> "uml" to null
             selection == EngineSelection.UML -> {
-                val fallbackId = decideBackend(EngineSelection.AUTO, avfUsable, protectedOnly, networkAvailable).first
+                val fallbackId = decideBackend(EngineSelection.AUTO, avfUsable, protectedOnly, networkAvailable, avfHangRisk).first
                 fallbackId to (if (umlStatus == UmlStatus.DEMOTED) FallbackReason.UML_DEMOTED else FallbackReason.UML_PROBE_FAILED)
             }
             // Forced AVF, but AVF can't run here → transparent QEMU fallback
@@ -896,6 +916,8 @@ class EngineHolder @Inject constructor(
             selection == EngineSelection.AVF && !avfUsable ->
                 "qemu" to (if (protectedOnly) FallbackReason.PROTECTED_ONLY else FallbackReason.UNAVAILABLE)
             selection == EngineSelection.AVF -> "avf" to null
+            // Known whole-device hang with AVF on this SoC: AUTO stays on QEMU.
+            avfUsable && avfHangRisk -> "qemu" to FallbackReason.HOST_HANG_RISK
             // AUTO would otherwise pick AVF, but the OEM build compiled out
             // networking - keep the VM online on QEMU instead of booting a
             // NIC-less AVF guest.
@@ -903,6 +925,16 @@ class EngineHolder @Inject constructor(
             avfUsable -> "avf" to null
             else -> "qemu" to null
         }
+
+        /**
+         * Implicit always-on forwards: in the launch set but not persisted when
+         * that set was built. Classifying against the rules at launch (not at the
+         * →Running edge) keeps a rule deleted mid-boot out of this set.
+         */
+        fun classifyImplicitRules(
+            launch: Set<PortForwardRule>,
+            persistedAtLaunch: Set<PortForwardRule>,
+        ): Set<PortForwardRule> = launch - persistedAtLaunch
 
         /**
          * Pure add/remove diff for the port-forward reconciliation loop:

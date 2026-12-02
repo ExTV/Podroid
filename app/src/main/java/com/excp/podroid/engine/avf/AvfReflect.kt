@@ -188,6 +188,15 @@ object AvfReflect {
     /** Count the proxy applies at the next createVm (set per launch attempt). */
     @Volatile private var pendingCpuCount = 0
 
+    /**
+     * Strong reference to the VirtualizationService whose binder we patched.
+     * VirtualizationService.sInstance is a WeakReference, so without this the
+     * patched instance could be collected before run() calls getInstance()
+     * again and run() would silently get a fresh, unpatched service. Held for
+     * the life of the process, like the proxy itself.
+     */
+    @Volatile private var patchedVirtualizationService: Any? = null
+
     private val explicitCpuCountProbe: Boolean by lazy {
         runCatching {
             Class.forName("$VS_PKG.CpuOptions\$CpuTopology")
@@ -224,7 +233,14 @@ object AvfReflect {
         return runCatching {
             val vsField = Class.forName("$PKG.VirtualMachine")
                 .getDeclaredField("mVirtualizationService").apply { isAccessible = true }
-            val vs = vsField.get(vm) ?: error("mVirtualizationService is null")
+            // Android 16 populates the field at construction; Android 17 only
+            // sets it inside run(), so fall back to the static singleton there.
+            val fieldVs = vsField.get(vm)
+            val path = if (fieldVs != null) "field" else "getInstance"
+            val vs = fieldVs ?: Class.forName("$PKG.VirtualizationService")
+                .getDeclaredMethod("getInstance").apply { isAccessible = true }
+                .invoke(null) ?: error("VirtualizationService.getInstance() returned null")
+            patchedVirtualizationService = vs
             val binderField = Class.forName("$PKG.VirtualizationService")
                 .getDeclaredField("mBinder").apply { isAccessible = true }
             val real = binderField.get(vs) ?: error("mBinder is null")
@@ -247,7 +263,7 @@ object AvfReflect {
                 }
                 binderField.set(vs, proxy)
             }
-            android.util.Log.i("AvfReflect", "explicit vCPU hook armed: cpuCount=$n")
+            android.util.Log.i("AvfReflect", "explicit vCPU hook armed: cpuCount=$n via $path")
             true
         }.getOrElse {
             explicitCpuCountBroken = true

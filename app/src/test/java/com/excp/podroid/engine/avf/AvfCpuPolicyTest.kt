@@ -57,4 +57,28 @@ class AvfCpuPolicyTest {
         assertEquals(1, second)
         assertNull(AvfCpuPolicy.nextRungDown(second))
     }
+
+    @Test fun validCapKeptWhenStampMatches() {
+        val stamp = AvfCpuPolicy.capStamp("fp/1", 40)
+        assertEquals(2, AvfCpuPolicy.validCap(2, stamp, stamp))
+    }
+
+    @Test fun validCapDroppedOnDifferentFingerprint() {
+        val stored = AvfCpuPolicy.capStamp("fp/1", 40)
+        assertEquals(AvfCpuPolicy.NO_CAP, AvfCpuPolicy.validCap(2, stored, AvfCpuPolicy.capStamp("fp/2", 40)))
+    }
+
+    @Test fun validCapDroppedOnDifferentVersionCode() {
+        val stored = AvfCpuPolicy.capStamp("fp/1", 40)
+        assertEquals(AvfCpuPolicy.NO_CAP, AvfCpuPolicy.validCap(2, stored, AvfCpuPolicy.capStamp("fp/1", 41)))
+    }
+
+    @Test fun validCapDroppedWhenStampMissing() {
+        assertEquals(AvfCpuPolicy.NO_CAP, AvfCpuPolicy.validCap(2, null, AvfCpuPolicy.capStamp("fp/1", 40)))
+    }
+
+    @Test fun validCapNoCapStaysNoCap() {
+        val stamp = AvfCpuPolicy.capStamp("fp/1", 40)
+        assertEquals(AvfCpuPolicy.NO_CAP, AvfCpuPolicy.validCap(AvfCpuPolicy.NO_CAP, stamp, stamp))
+    }
 }

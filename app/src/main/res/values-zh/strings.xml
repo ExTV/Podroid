@@ -51,6 +51,7 @@
     <string name="vm_config_description">默认配置针对性能和电池进行了优化。随时可在设置中更改。</string>
     <string name="resources">资源</string>
     <string name="cpu_cores">CPU 核心数</string>
+    <string name="settings_avf_cpu_cap_note">在此设备上 AVF 仅使用其中 %1$d 个核心，因为使用更多核心时无法启动。点按任一核心数可重新尝试。</string>
     <string name="cpu_cores_hint">核心越多不一定越快：在 QEMU (TCG) 后端，实测 8 核比 4 核更慢。AVF 后端可正常扩展。</string>
     <string name="storage_grow_hint">存储空间可以稍后增大，但无法缩小。更大的存储空间将在虚拟机下次启动时生效。</string>
     <string name="ram_label">内存</string>
@@ -236,6 +237,7 @@
     <string name="backend_fallback_reason_protected_only">此设备仅支持受保护虚拟机</string>
     <!-- #43: AUTO avoided AVF because the OEM build compiled out networking (isFeatureEnabled(com.android.kvm.NETWORK) == false). Standalone sentence, unlike the fragments above. -->
     <string name="backend_fallback_reason_network">此设备的虚拟化服务关闭了网络功能，因此 Podroid 使用 QEMU 以保持虚拟机联网。</string>
+    <string name="backend_fallback_reason_host_hang">已知 AVF 会导致使用此芯片的手机死机，因此 Podroid 在此设备上使用 QEMU。</string>
     <string name="backend_fallback_reason_uml_probe">此设备未通过 UML 兼容性测试。</string>
     <string name="backend_fallback_reason_uml_demoted">UML 在此设备上已停止工作，将在下次更新前保持关闭。</string>
     <!-- UML backend: VM error messages shown on Home -->

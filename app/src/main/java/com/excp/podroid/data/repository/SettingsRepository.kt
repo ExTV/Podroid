@@ -7,6 +7,7 @@
 package com.excp.podroid.data.repository
 
 import android.content.Context
+import android.os.Build
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
@@ -17,6 +18,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.excp.podroid.BuildConfig
 import com.excp.podroid.engine.EngineSelection
 import com.excp.podroid.engine.avf.AvfCpuPolicy
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -73,6 +75,9 @@ class SettingsRepository @Inject constructor(
         // 0 (AvfCpuPolicy.NO_CAP) = none discovered yet; cleared when the user
         // changes the CPU-count setting so the new value is re-probed.
         val KEY_AVF_CPU_CAP             = intPreferencesKey("avf_cpu_cap")
+        // Build the cap was learned on (AvfCpuPolicy.capStamp); a cap without a
+        // matching stamp reads as NO_CAP.
+        val KEY_AVF_CPU_CAP_STAMP       = stringPreferencesKey("avf_cpu_cap_stamp")
         val KEY_USB_PASSTHROUGH_ENABLED = booleanPreferencesKey("usb_passthrough_enabled")
         val KEY_LOAD_BALANCE_ENABLED    = booleanPreferencesKey("load_balance_enabled")
         /** Guest egress cap via `podroid.bandwidth=` cmdline + tc. 0 = unlimited. */
@@ -128,6 +133,9 @@ class SettingsRepository @Inject constructor(
             .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
             .map { it[key] ?: default }
 
+    private fun currentCapStamp() =
+        AvfCpuPolicy.capStamp(Build.FINGERPRINT, BuildConfig.VERSION_CODE)
+
     private suspend fun <T> set(key: Preferences.Key<T>, value: T) =
         context.dataStore.edit { it[key] = value }
 
@@ -171,7 +179,15 @@ class SettingsRepository @Inject constructor(
     // of throwing into LanguageManager's locale collector.
     val language: Flow<String> = pref(KEY_LANGUAGE, "auto")
     val avfHintDismissed     = pref(KEY_AVF_HINT_DISMISSED, false)
-    val avfCpuCap            = pref(KEY_AVF_CPU_CAP, 0)
+    val avfCpuCap: Flow<Int> = context.dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map {
+            AvfCpuPolicy.validCap(
+                it[KEY_AVF_CPU_CAP] ?: AvfCpuPolicy.NO_CAP,
+                it[KEY_AVF_CPU_CAP_STAMP],
+                currentCapStamp(),
+            )
+        }
     val usbPassthroughEnabled = pref(KEY_USB_PASSTHROUGH_ENABLED, false)
     val loadBalanceEnabled    = pref(KEY_LOAD_BALANCE_ENABLED, false)
     val bandwidthMbps         = pref(KEY_BANDWIDTH_MBPS, 0)
@@ -197,6 +213,7 @@ class SettingsRepository @Inject constructor(
         context.dataStore.edit {
             it[KEY_VM_CPUS] = value
             it[KEY_AVF_CPU_CAP] = AvfCpuPolicy.NO_CAP
+            it.remove(KEY_AVF_CPU_CAP_STAMP)
         }
     }
     suspend fun setTerminalFontSize(value: Int)          = set(KEY_FONT_SIZE, value)
@@ -220,7 +237,12 @@ class SettingsRepository @Inject constructor(
     suspend fun setEngineSelection(value: EngineSelection) = set(KEY_ENGINE_SELECTION, value.name)
     suspend fun setAvfHintDismissed(value: Boolean)      = set(KEY_AVF_HINT_DISMISSED, value)
     suspend fun setAvfVerboseLogging(value: Boolean)     = set(KEY_AVF_VERBOSE_LOGGING, value)
-    suspend fun setAvfCpuCap(value: Int)                 = set(KEY_AVF_CPU_CAP, value)
+    suspend fun setAvfCpuCap(value: Int) {
+        context.dataStore.edit {
+            it[KEY_AVF_CPU_CAP] = value
+            it[KEY_AVF_CPU_CAP_STAMP] = currentCapStamp()
+        }
+    }
     suspend fun setUsbPassthroughEnabled(value: Boolean) = set(KEY_USB_PASSTHROUGH_ENABLED, value)
     suspend fun setLoadBalanceEnabled(value: Boolean)    = set(KEY_LOAD_BALANCE_ENABLED, value)
     suspend fun setBandwidthMbps(value: Int)             = set(KEY_BANDWIDTH_MBPS, value.coerceAtLeast(0))

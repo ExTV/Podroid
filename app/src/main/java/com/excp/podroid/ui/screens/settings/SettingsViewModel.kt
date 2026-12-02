@@ -24,6 +24,8 @@ import com.excp.podroid.di.ApplicationScope
 import com.excp.podroid.engine.EngineHolder
 import com.excp.podroid.engine.EngineSelection
 import com.excp.podroid.engine.VmState
+import com.excp.podroid.engine.avf.AvfCpuPolicy
+import com.excp.podroid.engine.avf.AvfHostQuirks
 import com.excp.podroid.engine.uml.UmlInfo
 import com.excp.podroid.engine.uml.UmlStatus
 import com.excp.podroid.util.DeviceResourcePolicy
@@ -34,6 +36,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -337,8 +340,14 @@ class SettingsViewModel @Inject constructor(
      *  backend caption. The screen resolves it in the current locale. See #66. */
     val backendFallback: StateFlow<Int?> = engine.backendFallback
 
-    /** True when AVF can start on this device (drives the "AVF is faster than UML" note). */
+    /** True when AVF can start on this device and Auto would pick it (drives the "AVF is faster than UML" note). */
     val avfUsable: StateFlow<Boolean> = engine.avfUsable
+        .map { it && !(android.os.Build.VERSION.SDK_INT >= 31 && AvfHostQuirks.autoAvoidsAvf(android.os.Build.SOC_MODEL)) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** AVF vCPU cap valid for this build, or NO_CAP; drives the clamp note under the CPU chips. */
+    val avfCpuCap: StateFlow<Int> = settingsRepository.avfCpuCap
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AvfCpuPolicy.NO_CAP)
 
     /** UML probe/demotion status and reason, for the backend caption and Diagnostics. */
     val umlInfo: StateFlow<UmlInfo> = engine.umlInfo

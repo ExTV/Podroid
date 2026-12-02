@@ -55,18 +55,29 @@ object TerminalBridge {
         File(context.applicationInfo.nativeLibraryDir, "libpodroid-bridge.so")
 
     /**
+     * The bridge appends "nokick" to skip its initial CR (see podroid-bridge.c)
+     * only when [skipKick] is set: a bridge spawned before the guest has booted.
+     * A null [ctrlSock] (AVF, which resizes over vsock) is passed as an empty
+     * argv[2], which tells the bridge to skip its ctrl socket connect.
+     */
+    fun bridgeArgs(exePath: String, terminalSock: String, ctrlSock: String?, skipKick: Boolean): Array<String> =
+        if (skipKick) arrayOf(exePath, terminalSock, ctrlSock.orEmpty(), "nokick")
+        else arrayOf(exePath, terminalSock, ctrlSock.orEmpty())
+
+    /**
      * [onResize] non-null builds a [ResizeNotifyingSession] (AVF); null builds
      * a plain [TerminalSession] (QEMU, which has no resize channel here).
      */
     fun newSession(
         context: Context,
         terminalSock: String,
-        ctrlSock: String,
+        ctrlSock: String?,
         client: TerminalSessionClient,
         onResize: ((rows: Int, cols: Int) -> Unit)?,
+        skipKick: Boolean = false,
     ): TerminalSession {
         val bridgeExe = executable(context)
-        val args = arrayOf(bridgeExe.absolutePath, terminalSock, ctrlSock)
+        val args = bridgeArgs(bridgeExe.absolutePath, terminalSock, ctrlSock, skipKick)
         val sess = if (onResize != null) {
             ResizeNotifyingSession(
                 shellPath = bridgeExe.absolutePath,

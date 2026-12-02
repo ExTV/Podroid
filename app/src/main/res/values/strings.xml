@@ -51,6 +51,7 @@
     <string name="vm_config_description">Defaults tuned for performance and battery. Change anytime in Settings.</string>
     <string name="resources">Resources</string>
     <string name="cpu_cores">CPU cores</string>
+    <string name="settings_avf_cpu_cap_note">AVF runs with %1$d of these cores on this device, because more did not boot. Tap a core count to try again.</string>
     <string name="cpu_cores_hint">More is not always faster: on the QEMU (TCG) backend 8 cores measured slower than 4. AVF scales normally.</string>
     <string name="storage_grow_hint">Storage can be increased later but never shrunk. A larger size takes effect on the next VM start.</string>
     <string name="ram_label">RAM</string>
@@ -236,6 +237,7 @@
     <string name="backend_fallback_reason_protected_only">this device only supports protected virtual machines</string>
     <!-- #43: AUTO avoided AVF because the OEM build compiled out networking (isFeatureEnabled(com.android.kvm.NETWORK) == false). Standalone sentence, unlike the fragments above. -->
     <string name="backend_fallback_reason_network">This device\'s virtualization service has networking turned off, so Podroid uses QEMU to keep the VM online.</string>
+    <string name="backend_fallback_reason_host_hang">AVF is known to freeze phones with this chipset, so Podroid uses QEMU here.</string>
     <string name="backend_fallback_reason_uml_probe">UML did not pass its compatibility test on this device.</string>
     <string name="backend_fallback_reason_uml_demoted">UML stopped working on this device and was switched off until the next update.</string>
     <!-- UML backend: VM error messages shown on Home -->

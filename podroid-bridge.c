@@ -22,7 +22,9 @@
  *              refreshes a timestamp; send_resize() fires once after the
  *              burst has been quiet for RESIZE_DEBOUNCE_MS.
  *
- * Args: <terminal.sock> <ctrl.sock>
+ * Args: <terminal.sock> <ctrl.sock> [nokick]
+ *   An empty <ctrl.sock> means there is no ctrl socket (AVF sends resizes over
+ *   vsock from the app): the connect is skipped and SIGWINCH sends nothing.
  */
 
 #include <errno.h>
@@ -199,8 +201,12 @@ int main(int argc, char *argv[]) {
     // Retry ctrl.sock aggressively — QEMU's virtio chardev can take a beat to
     // bind on slower devices. 50×100ms = 5s budget. If it still fails,
     // send_resize() will keep retrying lazily on every SIGWINCH.
-    g_ctrl_path = argv[2];
-    g_ctrl_fd = connect_unix(argv[2], 50, 100000);
+    // An empty argv[2] means no ctrl socket exists (AVF): skip the connect so
+    // the relay starts at once; g_ctrl_path stays NULL, g_ctrl_fd stays -1.
+    if (argv[2][0] != '\0') {
+        g_ctrl_path = argv[2];
+        g_ctrl_fd = connect_unix(argv[2], 50, 100000);
+    }
 
     send_resize();
 
@@ -211,8 +217,14 @@ int main(int argc, char *argv[]) {
      * usually gone — leaving a blank terminal until a keystroke retriggers it.
      * A lone CR is read by getty as an empty login name, so it re-displays
      * /etc/issue + the login prompt. Mirrors the manual Enter users hit today;
-     * if the prompt did survive the race this only adds one harmless reprompt. */
-    write_all(g_term_fd, "\r", 1);
+     * if the prompt did survive the race this only adds one harmless reprompt.
+     *
+     * Skipped when argv[3] is exactly "nokick". AVF spawns the bridge at VM
+     * start, before getty exists, so the CR would queue on the console input
+     * and getty would read it as an empty login name right after its first
+     * banner, printing the banner and prompt twice. */
+    if (!(argc > 3 && strcmp(argv[3], "nokick") == 0))
+        write_all(g_term_fd, "\r", 1);
 
     /* Self-pipe for signal-to-select wakeup. AF_UNIX socketpair gives bidirec-
      * tional fds; we only use one direction. Set O_NONBLOCK on the write end

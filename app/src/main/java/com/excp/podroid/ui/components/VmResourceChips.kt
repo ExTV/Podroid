@@ -75,6 +75,7 @@ fun VmCpuChips(
     onChange: (Int) -> Unit,
     enabled: Boolean = true,
     showDivider: Boolean = true,
+    capNote: String? = null,
 ) {
     Column(modifier = Modifier.padding(bottom = PodroidTokens.Spacing.SM)) {
         Text(
@@ -110,6 +111,14 @@ fun VmCpuChips(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = PodroidTokens.Spacing.SM),
         )
+        if (capNote != null) {
+            Text(
+                text = capNote,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = PodroidTokens.Spacing.SM),
+            )
+        }
         if (showDivider) {
             HorizontalDivider(
                 color = MaterialTheme.colorScheme.outline,

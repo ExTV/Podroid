@@ -18,7 +18,7 @@
  * This object decides the effective core count and the descending fallback
  * ladder shared by both tiers, adaptively and without any per-device model
  * hardcoding: a normal launch tries the user's requested count; an early-boot
- * reset steps the count down and the result is persisted per device so later
+ * reset steps the count down and the result is persisted per device (tied to the OS build fingerprint and app versionCode) so later
  * launches go straight to the value that boots.
  *
  * Pure (no Android deps) so it unit-tests on the JVM.
@@ -29,6 +29,17 @@ object AvfCpuPolicy {
 
     /** Sentinel for "no cap recorded yet" (persisted default). */
     const val NO_CAP: Int = 0
+
+    /** Identity of the OS and app build a cap was learned on. */
+    fun capStamp(fingerprint: String?, versionCode: Int): String = "$fingerprint|$versionCode"
+
+    /**
+     * The stored [cap] if it was learned on the build identified by [currentStamp],
+     * else [NO_CAP]. A missing [storedStamp] (a cap written before stamping existed)
+     * is stale, so the cap is re-learned once.
+     */
+    fun validCap(cap: Int, storedStamp: String?, currentStamp: String): Int =
+        if (cap > NO_CAP && storedStamp == currentStamp) cap else NO_CAP
 
     /**
      * The vCPU count to actually launch with, given the user's [requested] count

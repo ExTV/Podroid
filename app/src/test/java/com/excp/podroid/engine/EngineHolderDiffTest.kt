@@ -5,6 +5,7 @@
 package com.excp.podroid.engine
 
 import com.excp.podroid.data.repository.PortForwardRule
+import com.excp.podroid.engine.EngineHolder.Companion.classifyImplicitRules
 import com.excp.podroid.engine.EngineHolder.Companion.computeRuleDiff
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -111,5 +112,30 @@ class EngineHolderDiffTest {
         val (added, removed) = computeRuleDiff(applied = launch, desired = desired)
         assertEquals(setOf(user), removed)              // user rule gone; ssh not removed
         assertEquals(emptySet<PortForwardRule>(), added)
+    }
+
+    @Test
+    fun `rule deleted mid-boot is removed not treated as implicit`() {
+        val user = rule(8080)
+        val ssh = rule(9922, 22)
+        val persistedAtLaunch = setOf(user)
+        val launch = setOf(user, ssh)
+        val implicit = classifyImplicitRules(launch, persistedAtLaunch)
+        assertEquals(setOf(ssh), implicit)
+        val rulesNow = emptySet<PortForwardRule>() // user deleted 8080 during boot
+        val (added, removed) = computeRuleDiff(applied = launch, desired = rulesNow + implicit)
+        assertEquals(emptySet<PortForwardRule>(), added)
+        assertEquals(setOf(user), removed)
+    }
+
+    @Test
+    fun `rule added mid-boot is added and implicit forwards are never removed`() {
+        val ssh = rule(9922, 22)
+        val launch = setOf(ssh)
+        val implicit = classifyImplicitRules(launch, emptySet())
+        val newRule = rule(9090)
+        val (added, removed) = computeRuleDiff(applied = launch, desired = setOf(newRule) + implicit)
+        assertEquals(setOf(newRule), added)
+        assertEquals(emptySet<PortForwardRule>(), removed)
     }
 }
