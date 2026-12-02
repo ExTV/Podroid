@@ -12,6 +12,7 @@ package com.excp.podroid.ui.screens.terminal
 
 import android.content.Context
 import android.graphics.Typeface
+import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -48,7 +49,10 @@ class TerminalAppearanceStore @Inject constructor(
                 context.assets.open("colors/$theme.properties").use { props.load(it) }
             }
             props
-        } catch (_: Exception) { null }
+        } catch (e: Exception) {
+            Log.w(TAG, "readThemeProperties($theme) failed", e)
+            null
+        }
     }
 
     /**
@@ -116,7 +120,20 @@ class TerminalAppearanceStore @Inject constructor(
             }
             try {
                 if (conn.responseCode != 200) return@runCatching null
-                conn.inputStream.bufferedReader().readText()
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(8192)
+                conn.inputStream.use { input ->
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        if (out.size() > MAX_THEME_BYTES) {
+                            Log.w(TAG, "theme download exceeds $MAX_THEME_BYTES bytes: $tomlUrl")
+                            return@runCatching null
+                        }
+                    }
+                }
+                out.toString(Charsets.UTF_8.name())
             } finally { conn.disconnect() }
         }.getOrNull() ?: return@withContext null
 
@@ -127,8 +144,21 @@ class TerminalAppearanceStore @Inject constructor(
         val properties = parseAlacrittyToml(toml) ?: return@withContext null
 
         val dest = java.io.File(userThemesDir, "$themeName.properties")
-        dest.bufferedWriter().use { w ->
-            for ((k, v) in properties) w.write("$k=$v\n")
+        // Temp file + rename so a failed write never truncates an existing theme.
+        val tmp = java.io.File(userThemesDir, "$themeName.properties.tmp")
+        try {
+            tmp.bufferedWriter().use { w ->
+                for ((k, v) in properties) w.write("$k=$v\n")
+            }
+            java.nio.file.Files.move(
+                tmp.toPath(), dest.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "importThemeFromUrl($themeName) write failed", e)
+            runCatching { tmp.delete() }
+            return@withContext null
         }
         themeName
     }
@@ -213,7 +243,8 @@ class TerminalAppearanceStore @Inject constructor(
             // name was previously loaded - next loadFont() should see the new file.
             java.io.File(context.cacheDir, "font_$name.ttf").delete()
             name
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w(TAG, "importCustomFont($name) failed", e)
             cleanup(tmp, null)
         }
     }
@@ -241,5 +272,10 @@ class TerminalAppearanceStore @Inject constructor(
         val base = filename.substringBeforeLast('.').trim()
         val safe = base.replace(Regex("[^A-Za-z0-9_-]"), "-").trim('-').take(48)
         return safe.takeIf { it.isNotEmpty() }
+    }
+
+    private companion object {
+        const val TAG = "TerminalAppearance"
+        const val MAX_THEME_BYTES = 1024 * 1024
     }
 }

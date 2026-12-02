@@ -51,6 +51,7 @@ import com.termux.view.TerminalViewClient
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -81,6 +82,9 @@ class TerminalViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val hapticsEnabledFlow: StateFlow<Boolean> = settingsRepository.hapticsEnabled
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    // Eagerly: viewClient.shouldEnforceCharBasedInput() reads .value synchronously.
+    val standardKeyboardFlow: StateFlow<Boolean> = settingsRepository.terminalStandardKeyboard
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     /** Mirror of the persisted flow for callers that want a synchronous read. */
     val hapticsEnabled: Boolean get() = hapticsEnabledFlow.value
@@ -115,6 +119,17 @@ class TerminalViewModel @Inject constructor(
                 }
             }
         }
+        // The IME re-reads the input type only when the input connection is
+        // recreated, so restart it on each change. drop(1) skips the startup
+        // value; with no view attached, the next onCreateInputConnection reads it.
+        viewModelScope.launch {
+            standardKeyboardFlow.drop(1).collect {
+                val view = viewRef?.get() ?: return@collect
+                val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE)
+                    as android.view.inputmethod.InputMethodManager
+                imm.restartInput(view)
+            }
+        }
     }
 
     /** Manual reconnect after auto-reconnect gave up (see [reconnectExhausted]). */
@@ -125,6 +140,14 @@ class TerminalViewModel @Inject constructor(
         _reconnectSignal.value += 1
     }
 
+    /**
+     * The dead-session reconnect could not create a session at all: surface the
+     * same "tap to reconnect" affordance the governor's give-up path uses.
+     */
+    fun markReconnectExhausted() {
+        _reconnectExhausted.value = true
+    }
+
     // Quick settings helpers (non-persistent)
     fun openQuickSettings() { _showQuickSettings.value = true }
     fun closeQuickSettings() { _showQuickSettings.value = false }
@@ -133,6 +156,9 @@ class TerminalViewModel @Inject constructor(
 
     fun updateShowExtraKeys(value: Boolean) {
         viewModelScope.launch { settingsRepository.setShowExtraKeys(value) }
+    }
+    fun updateStandardKeyboard(value: Boolean) {
+        viewModelScope.launch { settingsRepository.setTerminalStandardKeyboard(value) }
     }
     fun updateHapticsEnabled(value: Boolean) {
         viewModelScope.launch { settingsRepository.setHapticsEnabled(value) }
@@ -345,7 +371,7 @@ class TerminalViewModel @Inject constructor(
                         val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
                             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                         context.startActivity(intent)
-                    }
+                    }.onFailure { Log.w(TAG, "Could not open hyperlink $url", it) }
                     return
                 }
             }
@@ -354,7 +380,7 @@ class TerminalViewModel @Inject constructor(
             imm.showSoftInput(view, 0)
         }
         override fun shouldBackButtonBeMappedToEscape(): Boolean = false
-        override fun shouldEnforceCharBasedInput(): Boolean = true
+        override fun shouldEnforceCharBasedInput(): Boolean = !standardKeyboardFlow.value
         override fun shouldUseCtrlSpaceWorkaround(): Boolean = false
         override fun isTerminalViewSelected(): Boolean = true
         override fun copyModeChanged(copyMode: Boolean) {}

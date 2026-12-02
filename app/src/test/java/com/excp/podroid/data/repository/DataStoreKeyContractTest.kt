@@ -41,6 +41,7 @@ class DataStoreKeyContractTest {
         SettingsRepository.KEY_QEMU_EXTRA_ARGS.name to "qemu_extra_args",
         SettingsRepository.KEY_KERNEL_EXTRA_CMDLINE.name to "kernel_extra_cmdline",
         SettingsRepository.KEY_SHOW_EXTRA_KEYS.name to "show_extra_keys",
+        SettingsRepository.KEY_TERMINAL_STANDARD_KEYBOARD.name to "terminal_standard_keyboard",
         SettingsRepository.KEY_HAPTICS_ENABLED.name to "haptics_enabled",
         SettingsRepository.KEY_DYNAMIC_COLOR_ENABLED.name to "dynamic_color_enabled",
         SettingsRepository.KEY_LAST_BOOT_DURATION_MS.name to "last_boot_duration_ms",

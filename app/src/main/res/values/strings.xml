@@ -310,6 +310,8 @@
     <string name="input_section">Input</string>
     <string name="extra_keys">Extra keys</string>
     <string name="haptics">Haptics</string>
+    <string name="terminal_standard_keyboard">Standard keyboard input</string>
+    <string name="terminal_standard_keyboard_summary">Use your normal keyboard instead of the password-style one. Turn this on if your device forces a secure keyboard in the terminal. Some keyboards may then show word suggestions.</string>
     <string name="color_themes">Color themes</string>
     <string name="fonts">Fonts</string>
     <string name="import_label">Import</string>

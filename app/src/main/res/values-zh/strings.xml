@@ -310,6 +310,8 @@
     <string name="input_section">输入</string>
     <string name="extra_keys">扩展按键</string>
     <string name="haptics">触觉反馈</string>
+    <string name="terminal_standard_keyboard">标准键盘输入</string>
+    <string name="terminal_standard_keyboard_summary">使用常规输入法，而不是密码样式的键盘。如果设备在终端中强制使用安全键盘，请开启此项。开启后部分输入法可能会显示联想词。</string>
     <string name="color_themes">颜色主题</string>
     <string name="fonts">字体</string>
     <string name="import_label">导入</string>

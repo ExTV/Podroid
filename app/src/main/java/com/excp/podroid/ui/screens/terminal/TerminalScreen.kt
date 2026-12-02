@@ -92,6 +92,7 @@ fun TerminalScreen(
     val fontSize by viewModel.terminalFontSize.collectAsStateWithLifecycle()
     val showQuickSettings by viewModel.showQuickSettings.collectAsStateWithLifecycle()
     val showExtraKeys by viewModel.showExtraKeysFlow.collectAsStateWithLifecycle()
+    val standardKeyboard by viewModel.standardKeyboardFlow.collectAsStateWithLifecycle()
     val hapticsEnabled by viewModel.hapticsEnabledFlow.collectAsStateWithLifecycle()
     var showServerSheet by remember { mutableStateOf(false) }
 
@@ -133,6 +134,8 @@ fun TerminalScreen(
             onDismiss = { viewModel.closeQuickSettings() },
             showExtraKeys = showExtraKeys,
             onToggleExtraKeys = { viewModel.updateShowExtraKeys(it) },
+            standardKeyboard = standardKeyboard,
+            onToggleStandardKeyboard = { viewModel.updateStandardKeyboard(it) },
             hapticsEnabled = hapticsEnabled,
             onToggleHaptics = { viewModel.updateHapticsEnabled(it) },
             colorTheme = colorTheme,
@@ -414,7 +417,12 @@ private fun TerminalSurface(
         val reconnectSignal by viewModel.reconnectSignal.collectAsStateWithLifecycle()
         LaunchedEffect(view, reconnectSignal) {
             if (reconnectSignal == 0) return@LaunchedEffect
-            attachSession(viewModel, view) ?: return@LaunchedEffect
+            if (attachSession(viewModel, view) == null) {
+                // No session could be created: show the tap-to-reconnect overlay
+                // instead of leaving a dead view with no way to retry.
+                viewModel.markReconnectExhausted()
+                return@LaunchedEffect
+            }
             view.onScreenUpdated()
             view.post {
                 view.updateSize()

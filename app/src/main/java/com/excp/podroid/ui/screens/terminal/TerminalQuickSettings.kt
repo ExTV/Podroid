@@ -38,6 +38,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -78,6 +79,8 @@ internal fun QuickSettingsDialog(
     onDismiss: () -> Unit,
     showExtraKeys: Boolean,
     onToggleExtraKeys: (Boolean) -> Unit,
+    standardKeyboard: Boolean,
+    onToggleStandardKeyboard: (Boolean) -> Unit,
     hapticsEnabled: Boolean,
     onToggleHaptics: (Boolean) -> Unit,
     colorTheme: String,
@@ -183,7 +186,10 @@ internal fun QuickSettingsDialog(
     }
 
     // ── The settings sheet ──────────────────────────────────────────
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -273,7 +279,22 @@ internal fun QuickSettingsDialog(
                         onCheckedChange = { onToggleHaptics(it); onDismiss() },
                     )
                 },
+            )
+            PodroidListRow(
+                label = stringResource(R.string.terminal_standard_keyboard),
+                onClick = { onToggleStandardKeyboard(!standardKeyboard); onDismiss() },
+                rightSlot = {
+                    PodroidSwitch(
+                        checked = standardKeyboard,
+                        onCheckedChange = { onToggleStandardKeyboard(it); onDismiss() },
+                    )
+                },
                 divider = false,
+            )
+            Text(
+                text = stringResource(R.string.terminal_standard_keyboard_summary),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
