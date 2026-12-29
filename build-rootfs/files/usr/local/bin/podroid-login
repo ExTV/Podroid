@@ -1,15 +1,14 @@
 #!/bin/sh
 # Replacement login shell for getty. Restores the terminal size from
-# /run/term_size (written by podroid-resize on QEMU) before exec'ing the
-# real login binary — virtio-console + PL011 serial both reset winsize
-# to 0x0 on every getty respawn, so without this TUI apps (btop, htop,
-# vim, less) bail with "Failed to get size of terminal".
+# /run/term_size (written by podroid-resize on QEMU and UML, and by the
+# vsock agent on AVF) before exec'ing the real login binary - the terminal
+# tty (hvc0, or ttyS0 on UML) resets winsize to 0x0 on every getty respawn,
+# so without this TUI apps (btop, htop, vim, less) bail with "Failed to get
+# size of terminal".
 #
-# AVF doesn't run podroid-resize for ttyS0 (no SIGWINCH propagation
-# channel yet), so /run/term_size won't exist there — fall back to a
-# sensible default rather than leaving winsize at 0x0. The host-side
-# TerminalView will overwrite this the moment the user touches the
-# screen and triggers a real SIGWINCH.
+# Before the first resize arrives /run/term_size does not exist yet, so
+# fall back to a sensible default rather than leaving winsize at 0x0. The
+# host-side TerminalView overwrites this on its next resize.
 _r=""
 _c=""
 if [ -r /run/term_size ]; then

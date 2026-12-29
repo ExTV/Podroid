@@ -106,8 +106,12 @@ cmd_all() {
 			echo "failed $name" >&2
 		fi
 	done
-	notify_ok "Backed up $ok container(s)${fail:+, $fail failed}"
 	echo "done: $ok ok, $fail failed"
+	if [ "$fail" -gt 0 ]; then
+		notify_err "Backed up $ok container(s), $fail failed"
+		return 1
+	fi
+	notify_ok "Backed up $ok container(s)"
 }
 
 main() {

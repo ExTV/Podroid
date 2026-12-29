@@ -163,8 +163,21 @@ echo "Mounting system..." > /dev/console
 mount -t squashfs -o ro "$SYSTEM_DEV" /mnt/lower \
     || { echo "FATAL: squashfs ($SYSTEM_DEV) mount failed" > /dev/console; ls -l $DEV_GLOB > /dev/console 2>&1; exec sh; }
 
+# Fresh-disk signal for podroid-migrate: every Podroid version has used
+# /mnt/persist/upper as the overlay upper, so a disk with neither an upper nor
+# a migration marker has never booted. Decided here, before anything of this
+# boot writes into the upper. An upgraded disk from before podroid-migrate has
+# an upper but no marker, and must run its migrations instead of seeding.
+FRESH_UPPER=0
+[ -e /mnt/persist/upper ] || [ -e /mnt/persist/.podroid/applied-version ] || FRESH_UPPER=1
+
 mkdir -p /mnt/persist/upper /mnt/persist/work /mnt/persist/.podroid \
     || { echo "FATAL: mkdir overlay upper/work failed" > /dev/console; exec sh; }
+
+if [ "$FRESH_UPPER" = 1 ]; then
+    : > /mnt/persist/.podroid/fresh-upper \
+        || echo "WARN: could not mark fresh disk; migrations will run on it" > /dev/console
+fi
 
 # One-time legacy-overlay normalization: older versions mounted the overlay with
 # metacopy=on,redirect_dir=on,index=on, which bind the upper to the OLD lower.

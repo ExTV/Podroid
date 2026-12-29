@@ -6,8 +6,11 @@
 #   podroid.tty=hvc0   QEMU/TCG backend (virtio-console)
 #   podroid.tty=hvc0   AVF/pKVM backend: AvfEngine boots with console=hvc0
 #                      and emits podroid.tty=hvc0; crosvm's virtio-console is
-#                      the AVF console with an input side. (The ttyS0 inittab
-#                      line just parks via the wrong-tty sleep below.)
+#                      the AVF console with an input side.
+#   podroid.tty=ttyS0  UML backend: the terminal is the guest serial line
+#                      ttyS0 (terminal.sock), so here the hvc0 line parks.
+#
+# Whichever inittab line does not match parks via the wrong-tty sleep below.
 #
 # If the marker is absent, default to hvc0 - that's QEMU's historical setup
 # so legacy boots without the marker still get a login.

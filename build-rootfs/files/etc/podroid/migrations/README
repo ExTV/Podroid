@@ -9,7 +9,9 @@ applied-version. <version> is the app versionCode the change shipped in.
 Rules:
   - Name files <versionCode>.sh (digits only), e.g. 27.sh.
   - Scripts MUST be idempotent: a crash mid-migration re-runs them next boot,
-    and a fresh install never runs them at all (it seeds the marker instead).
+    and a fresh install never runs them at all (it seeds the marker instead),
+    while a disk upgraded from before podroid-migrate (an upper but no
+    marker) runs every one of them, whatever version it shipped in.
   - Use for imperative fixups a file-union can't express, e.g.:
       rc-update -u add my-new-service default   # enable a newly-added service
       rm -f /etc/something-deprecated.conf       # retire a stale config

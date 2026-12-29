@@ -15,7 +15,7 @@ EOF
 
 apk -X "https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_BRANCH}/main" \
     -X "https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_BRANCH}/community" \
-    -U --allow-untrusted --root "$ROOTFS" --initdb add \
+    -U --root "$ROOTFS" --initdb add \
     alpine-base \
     openrc \
     busybox-openrc \

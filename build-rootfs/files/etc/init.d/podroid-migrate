@@ -12,6 +12,7 @@ depend() {
 SYSVER_FILE="/etc/podroid/system-version"
 APPLIED_FILE="/mnt/persist/.podroid/applied-version"
 MIGRATIONS_DIR="/etc/podroid/migrations"
+FRESH_FILE="/mnt/persist/.podroid/fresh-upper"
 
 start() {
     ebegin "Running Podroid migrations"
@@ -20,13 +21,22 @@ start() {
     current=$(cat "$SYSVER_FILE" 2>/dev/null || echo 0)
     applied=$(cat "$APPLIED_FILE" 2>/dev/null || echo "")
 
-    # Fresh install (no marker): seed the marker, run nothing — the squashfs
-    # already ships the current state.
+    # No marker has two causes. A fresh disk (init-podroid saw no upper before
+    # this boot and left FRESH_FILE): seed the marker, run nothing, the
+    # squashfs already ships the current state. An existing upper from a
+    # version that predates this service (or a fresh disk whose initramfs did
+    # not leave FRESH_FILE): run every migration, they are idempotent.
     if [ -z "$applied" ]; then
-        printf '%s\n' "$current" > "$APPLIED_FILE.tmp" && mv "$APPLIED_FILE.tmp" "$APPLIED_FILE"
-        eend 0
-        return 0
+        if [ -f "$FRESH_FILE" ]; then
+            printf '%s\n' "$current" > "$APPLIED_FILE.tmp" && mv "$APPLIED_FILE.tmp" "$APPLIED_FILE" \
+                && rm -f "$FRESH_FILE"
+            eend 0
+            return 0
+        fi
+        echo "podroid-migrate: no applied-version on an existing disk, running all migrations" > /dev/console
+        applied=0
     fi
+    rm -f "$FRESH_FILE"
 
     # Fast path / downgrade: nothing to do.
     if [ "$current" -le "$applied" ] 2>/dev/null; then
