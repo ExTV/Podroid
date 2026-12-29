@@ -1360,7 +1360,7 @@ public final class TerminalEmulator {
                     }
                 } else {
                     if (LOG_ESCAPE_SEQUENCES)
-                        Logger.logError(mClient, LOG_TAG, "Unrecognized device control string: " + dcs);
+                        Logger.logError(mClient, LOG_TAG, "Unrecognized device control string: " + dcs.length() + " chars");
                 }
 
                 // Clear DCS args buffer and variables and finish sequence.
@@ -1506,7 +1506,7 @@ public final class TerminalEmulator {
                     if (ch >= '0' && ch <= '9') {
                         color = color * 10 + ch - '0';
                         if (color < 0) { // Overflow.
-                            Logger.logError(mClient, LOG_TAG, "The sixel color command Pc value overflow at index " + index + " of sixel input: " + dcs);
+                            Logger.logError(mClient, LOG_TAG, "The sixel color command Pc value overflow at index " + index + " of sixel input: " + dcs.length() + " chars");
                             isValidDcs = false;
                             break;
                         }
@@ -1517,7 +1517,7 @@ public final class TerminalEmulator {
                 }
 
                 if (color > 255) {
-                    Logger.logError(mClient, LOG_TAG, "The sixel color command Pc value " + color + " is not between 0-255 at index " + index + " of sixel input: " + dcs);
+                    Logger.logError(mClient, LOG_TAG, "The sixel color command Pc value " + color + " is not between 0-255 at index " + index + " of sixel input: " + dcs.length() + " chars");
                     isValidDcs = false;
                     break;
                 }
@@ -1546,13 +1546,13 @@ public final class TerminalEmulator {
                             if (args[arg] < 0) { // Overflow.
                                 String argName = "";
                                 switch (arg) { case 0: argName = "Pu"; break; case 1: argName = "pX"; break; case 2: argName = "pY"; break; case 3: argName = "pZ"; break; }
-                                Logger.logError(mClient, LOG_TAG, "The sixel non-basic color command " + argName + " value overflow at index " + index + " of sixel input: " + dcs);
+                                Logger.logError(mClient, LOG_TAG, "The sixel non-basic color command " + argName + " value overflow at index " + index + " of sixel input: " + dcs.length() + " chars");
                                 isValidDcs = false;
                                 break;
                             }
                         } else if (ch == ';') {
                             if (arg == 3) { // Pz must not end with a ';'.
-                                Logger.logError(mClient, LOG_TAG, "The sixel non-basic color command Pz value " + args[3] + " must not end with a semicolon ';' at index " + index + " of sixel input: " + dcs);
+                                Logger.logError(mClient, LOG_TAG, "The sixel non-basic color command Pz value " + args[3] + " must not end with a semicolon ';' at index " + index + " of sixel input: " + dcs.length() + " chars");
                                 isValidDcs = false;
                                 break;
                             }
@@ -1571,7 +1571,7 @@ public final class TerminalEmulator {
                     for (int i = 0; i < args.length; i++) {
                         if (i == 0) { // Pu must equal 1 or 2.
                             if ((args[i] != 1 && args[i] != 2)) {
-                                Logger.logError(mClient, LOG_TAG, "The sixel non-basic color command Pu value " + args[i] + " is not 1 or 2 at index " + index + " of sixel input: " + dcs);
+                                Logger.logError(mClient, LOG_TAG, "The sixel non-basic color command Pu value " + args[i] + " is not 1 or 2 at index " + index + " of sixel input: " + dcs.length() + " chars");
                                 isValidDcs = false;
                                 break;
                             }
@@ -1581,7 +1581,7 @@ public final class TerminalEmulator {
                             if (args[i] < 0 || args[i] > limit) {
                                 String argName = "";
                                 switch (i) { case 1: argName = "pX"; break; case 2: argName = "pY"; break; case 3: argName = "pZ"; break; }
-                                Logger.logError(mClient, LOG_TAG, "The sixel non-basic color command " + argName + " value " + args[i] + " is not between 0-" + limit + " at index " + index + " of sixel input: " + dcs);
+                                Logger.logError(mClient, LOG_TAG, "The sixel non-basic color command " + argName + " value " + args[i] + " is not between 0-" + limit + " at index " + index + " of sixel input: " + dcs.length() + " chars");
                                 isValidDcs = false;
                                 break;
                             }
@@ -1592,13 +1592,13 @@ public final class TerminalEmulator {
                         if (args[0] == 2) { // Only RGB is supported.
                             mScreen.sixelSetRGBColor(color, args[1], args[2], args[3]);
                         } else if (args[0] == 1) { // HLS is not supported.
-                            Logger.logError(mClient, LOG_TAG, "The sixel non-basic color command Pu value " + args[0] + " is not supported at index " + index + " of sixel input: " + dcs);
+                            Logger.logError(mClient, LOG_TAG, "The sixel non-basic color command Pu value " + args[0] + " is not supported at index " + index + " of sixel input: " + dcs.length() + " chars");
                             mScreen.sixelIgnore();
                             break;
                         }
                     } else {
                         if (isValidDcs)
-                            Logger.logError(mClient, LOG_TAG, "The sixel non-basic color command expected 4 arguments at index " + index + " of sixel input: " + dcs);
+                            Logger.logError(mClient, LOG_TAG, "The sixel non-basic color command expected 4 arguments at index " + index + " of sixel input: " + dcs.length() + " chars");
                         isValidDcs = false;
                         break;
                     }
@@ -1615,7 +1615,7 @@ public final class TerminalEmulator {
                     if (ch >= '0' && ch <= '9') {
                         repeat = repeat * 10 + ch - '0';
                         if (repeat < 0) { // Overflow.
-                            Logger.logError(mClient, LOG_TAG, "The sixel repeat command Pn value overflow at index " + index + " of sixel input: " + dcs);
+                            Logger.logError(mClient, LOG_TAG, "The sixel repeat command Pn value overflow at index " + index + " of sixel input: " + dcs.length() + " chars");
                             isValidDcs = false;
                             break;
                         }
@@ -1627,7 +1627,7 @@ public final class TerminalEmulator {
 
                 if (repeat > TerminalSixel.SIXEL__MAX_REPEAT) {
                     Logger.logError(mClient, LOG_TAG, "The sixel repeat command Pn value " + repeat + " is greater than max repeat value " +
-                        TerminalSixel.SIXEL__MAX_REPEAT + " at index " + index + " of sixel input: " + dcs);
+                        TerminalSixel.SIXEL__MAX_REPEAT + " at index " + index + " of sixel input: " + dcs.length() + " chars");
                     mScreen.sixelIgnore();
                     break;
                 }
@@ -1651,13 +1651,13 @@ public final class TerminalEmulator {
                         if (args[arg] < 0) { // Overflow.
                             String argName = "";
                             switch (arg) { case 0: argName = "Pan"; break; case 1: argName = "Pad"; break; case 2: argName = "pH"; break; case 3: argName = "pV"; break; }
-                            Logger.logError(mClient, LOG_TAG, "The sixel raster command " + argName + " value overflow at index " + index + " of sixel input: " + dcs);
+                            Logger.logError(mClient, LOG_TAG, "The sixel raster command " + argName + " value overflow at index " + index + " of sixel input: " + dcs.length() + " chars");
                             isValidDcs = false;
                             break;
                         }
                     } else if (ch == ';') {
                         if (arg == 3) { // Pv must not end with a ';'.
-                            Logger.logError(mClient, LOG_TAG, "The sixel raster command Pv value " + args[3] + " must not end with a semicolon ';' at index " + index + " of sixel input: " + dcs);
+                            Logger.logError(mClient, LOG_TAG, "The sixel raster command Pv value " + args[3] + " must not end with a semicolon ';' at index " + index + " of sixel input: " + dcs.length() + " chars");
                             isValidDcs = false;
                             break;
                         }
@@ -1694,7 +1694,7 @@ public final class TerminalEmulator {
                     }
                 } else {
                     if (isValidDcs)
-                        Logger.logError(mClient, LOG_TAG, "The sixel raster command expected 4 arguments at index " + index + " of sixel input: " + dcs);
+                        Logger.logError(mClient, LOG_TAG, "The sixel raster command expected 4 arguments at index " + index + " of sixel input: " + dcs.length() + " chars");
                     isValidDcs = false;
                     break;
                 }
@@ -1703,7 +1703,7 @@ public final class TerminalEmulator {
                 index++;
             } else {
                 // Invalid character.
-                Logger.logError(mClient, LOG_TAG, "Invalid character '" + ch + "' (" + (byte) ch + ") at index " + index + " of sixel input: " + dcs);
+                Logger.logError(mClient, LOG_TAG, "Invalid character '" + ch + "' (" + (byte) ch + ") at index " + index + " of sixel input: " + dcs.length() + " chars");
                 isValidDcs = false;
                 break;
             }
@@ -3010,7 +3010,7 @@ public final class TerminalEmulator {
                     String clipboardText = new String(Base64.decode(textParameter.substring(startIndex), Base64.DEFAULT), StandardCharsets.UTF_8);
                     mSession.onCopyTextToClipboard(clipboardText);
                 } catch (Exception e) {
-                    Logger.logError(mClient, LOG_TAG, "OSC Manipulate selection, invalid string '" + textParameter + "'");
+                    Logger.logError(mClient, LOG_TAG, "OSC Manipulate selection, invalid base64 of " + textParameter.length() + " chars");
                 }
                 break;
             case 104:
@@ -3319,14 +3319,14 @@ public final class TerminalEmulator {
                 if (t instanceof OutOfMemoryError) System.gc();
                 Logger.logError(mClient, LOG_TAG, "Terminal control args collect failed for" +
                 " char '" + (char) b + "' (numeric value=" + b + ") and" +
-                " args string '" + mTerminalControlArgs.substring(0, Math.min(100, mTerminalControlArgs.length())) + "...' with length " + mTerminalControlArgs.length() +
+                " args string of length " + mTerminalControlArgs.length() +
                 ": " + t.getMessage());
             }
         } else {
             Logger.logError(mClient, LOG_TAG, "Terminal control args input will" +
                 " overflow max args length " + mTerminalControlArgsMaxLength + " for" +
                 " char '" + (char) b + "' (numeric value=" + b + ") and" +
-                " args string '" + mTerminalControlArgs.substring(0, Math.min(100, mTerminalControlArgs.length())) + "...' with length " + mTerminalControlArgs.length());
+                " args string of length " + mTerminalControlArgs.length());
         }
 
         clearTerminalControlArgs();

@@ -2,7 +2,6 @@ package com.termux.terminal;
 
 import android.util.Base64;
 
-import java.util.Arrays;
 
 /**
  * An iTerm image received via `OSC 1337`.
@@ -378,7 +377,7 @@ public class ITermImage {
 
             mDecodedImage = Base64.decode(encodedImageString, Base64.DEFAULT);
             if (mDecodedImage == null || mDecodedImage.length < 2) {
-                setStateFailed("The decoded image is not valid: " + Arrays.toString(mDecodedImage) + "\nimage: " + encodedImageString);
+                setStateFailed("The decoded image is not valid, encoded length " + encodedImageString.length());
                 return false;
             }
 
@@ -389,7 +388,7 @@ public class ITermImage {
                 Logger.logError(mClient, LOG_TAG, "Failed to decode image: " + t.getMessage());
                 System.gc();
             } else {
-                Logger.logStackTraceWithMessage(mClient, LOG_TAG, "Failed to decode image: " + encodedImageString, t);
+                Logger.logStackTraceWithMessage(mClient, LOG_TAG, "Failed to decode image of " + encodedImageString.length() + " chars", t);
             }
             setStateFailed(null);
             return false;
