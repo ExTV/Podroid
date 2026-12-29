@@ -336,6 +336,12 @@ RUN sed -i 's@^    rc = libusb_init(&ctx);@#if defined(__ANDROID__)\n    libusb_
 RUN sed -i 's@^    udev->speed = speed_map\[libusb_speed\];@#if defined(__ANDROID__)\n    if (libusb_speed == LIBUSB_SPEED_UNKNOWN) {\n        /* Host kernels < 4.14 cannot report speed; infer it from the descriptor */\n        libusb_speed = s->ddesc.bcdUSB >= 0x0300 ? LIBUSB_SPEED_SUPER\n                     : s->ddesc.bMaxPacketSize0 == 64 ? LIBUSB_SPEED_HIGH\n                     : LIBUSB_SPEED_FULL;\n    }\n#endif\n    udev->speed = speed_map[libusb_speed];@' ${QEMU_DIR}/hw/usb/host-libusb.c \
     && grep -q 'Host kernels < 4.14 cannot report speed' ${QEMU_DIR}/hw/usb/host-libusb.c
 
+# statx() is only in Bionic from API 30, and older Android may kill an app for an
+# unlisted syscall, so leave out the optional STATX_DIOALIGN probe. QEMU then
+# falls back to its other alignment probes, as it did before 11.1.4.
+RUN sed -i 's/^#if defined(__linux__) && defined(STATX_DIOALIGN)$/#if defined(__linux__) \&\& defined(STATX_DIOALIGN) \&\& !defined(__ANDROID__)/' ${QEMU_DIR}/block/file-posix.c \
+    && grep -q 'defined(STATX_DIOALIGN) && !defined(__ANDROID__)' ${QEMU_DIR}/block/file-posix.c
+
 RUN cd ${QEMU_DIR} && ./configure --cc="${CC}" --cross-prefix="${LLVM}/bin/llvm-" --extra-cflags="-fPIC -DANDROID -include /opt/shm_shim.h -I${PREFIX}/include -I${PREFIX}/include/glib-2.0 -I${PREFIX}/lib/glib-2.0/include" --extra-ldflags="-L${PREFIX}/lib -Wl,-z,max-page-size=16384 ${PREFIX}/lib/libucontext.a ${PREFIX}/lib/libshm.a ${PREFIX}/lib/libqemujmp.a" --prefix=/opt/qemu-out --target-list=aarch64-softmmu --enable-tcg --enable-slirp --enable-virtfs --enable-libusb --enable-pie --disable-docs --disable-gtk --disable-sdl --disable-vnc --disable-vhost-user --disable-plugins --with-coroutine=ucontext && make -j$(nproc) install
 
 # Bridge
