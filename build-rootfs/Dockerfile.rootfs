@@ -2,7 +2,7 @@
 
 # ── Stage 1: cross-compile podroid-vsock-agent (musl-static aarch64) ────────
 # Uses qemu-user under the hood — no separate cross-toolchain needed.
-FROM --platform=linux/arm64 alpine:3.24 AS vsock-builder
+FROM --platform=linux/arm64 alpine:3.25 AS vsock-builder
 RUN apk add --no-cache musl-dev gcc make linux-headers
 WORKDIR /work
 COPY vsock-agent /work/vsock-agent
@@ -13,12 +13,12 @@ COPY overlay-normalize /work/overlay-normalize
 RUN cd /work/overlay-normalize && make CC=gcc
 
 # ── Stage 2: build the Alpine rootfs squashfs ───────────────────────────────
-FROM alpine:3.24 AS builder
+FROM alpine:3.25 AS builder
 
-ARG ALPINE_RELEASE=3.24.2
+ARG ALPINE_RELEASE=3.25.1
 ARG ALPINE_ARCH=aarch64
 # sha256 of the minirootfs tarball; update together with ALPINE_RELEASE.
-ARG ALPINE_MINIROOTFS_SHA256=9bf70a7f18ea44094cbb5f70c58f9af129c8214745743db0e68e5502cc2ce773
+ARG ALPINE_MINIROOTFS_SHA256=ec3045bc27d4fdb0a6f4405f7f8a71058477832225c03f853f062e949d442964
 
 RUN apk add --no-cache curl squashfs-tools tar openssl libcap-utils
 

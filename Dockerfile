@@ -7,7 +7,7 @@
 # SECTION 0: Custom Kernel Build (aarch64) — Image + modules
 # ==============================================================================
 FROM debian:bookworm AS kernel-builder
-ARG KERNEL_VERSION=7.3.7
+ARG KERNEL_VERSION=7.3.11
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
     wget ca-certificates xz-utils make gcc gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu \
@@ -157,6 +157,7 @@ RUN cd linux-${KERNEL_VERSION} \
                   IP_NF_TARGET_MASQUERADE IP6_NF_TARGET_MASQUERADE \
                   NETFILTER_XT_TARGET_MASQUERADE NF_NAT_MASQUERADE \
                   NFT_COMPAT NFT_MASQ NFT_NAT \
+                  NFT_FIB_INET NFT_REJECT NF_CONNTRACK_MARK \
                   NETFILTER_XT_MATCH_IPVS \
                   VETH TUN NF_TABLES NF_NAT NETFILTER OVERLAY_FS FUSE_FS \
                   EXT4_FS_SECURITY SQUASHFS_XATTR SQUASHFS_ZSTD \
@@ -211,7 +212,7 @@ RUN mkdir -p /output \
 # e2fsprogs-extra resize2fs, and kmod depmod/modprobe. The real userland lives
 # on the squashfs; anything else here is unpacked into RAM and discarded at
 # switch_root.
-FROM --platform=linux/arm64/v8 alpine:3.24 AS rootfs-builder
+FROM --platform=linux/arm64/v8 alpine:3.25 AS rootfs-builder
 RUN apk update && apk add --no-cache \
     busybox e2fsprogs e2fsprogs-extra util-linux kmod
 COPY init-podroid /init
@@ -219,7 +220,7 @@ RUN chmod +x /init
 RUN rm -rf /var/cache/apk/* /tmp/* /var/tmp/* /usr/share/man /usr/share/doc
 
 # Stage 2: Pack Initramfs
-FROM alpine:3.24 AS packer
+FROM alpine:3.25 AS packer
 RUN apk add --no-cache cpio gzip findutils
 COPY --from=kernel-builder /output/vmlinuz-virt /output/vmlinuz-virt
 COPY --from=rootfs-builder / /rootfs/
@@ -234,12 +235,13 @@ RUN cd /rootfs && find . | cpio -o -H newc 2>/dev/null | gzip -9 > /output/initr
 # SECTION 2: QEMU & Bridge (Android ARM64) Build
 # ==============================================================================
 
-FROM debian:bookworm AS qemu-builder
-ARG QEMU_VERSION=11.1.4
+# trixie: QEMU 11.2 needs Python 3.12 or newer to configure.
+FROM debian:trixie AS qemu-builder
+ARG QEMU_VERSION=11.2.0
 ENV QEMU_DIR=qemu-${QEMU_VERSION}
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    wget curl unzip xz-utils ca-certificates git bzip2 ninja-build python3 python3-pip \
+    wget curl unzip xz-utils ca-certificates git bzip2 ninja-build python3 python3-pip python3-venv \
     pkg-config flex bison make cmake autoconf automake libtool libglib2.0-dev \
     libglib2.0-bin gettext libintl-perl binutils-aarch64-linux-gnu patchelf \
     && rm -rf /var/lib/apt/lists/*
@@ -341,13 +343,19 @@ RUN sed -i 's@^    rc = libusb_init(&ctx);@#if defined(__ANDROID__)\n    libusb_
 RUN sed -i 's@^    udev->speed = speed_map\[libusb_speed\];@#if defined(__ANDROID__)\n    if (libusb_speed == LIBUSB_SPEED_UNKNOWN) {\n        /* Host kernels < 4.14 cannot report speed; infer it from the descriptor */\n        libusb_speed = s->ddesc.bcdUSB >= 0x0300 ? LIBUSB_SPEED_SUPER\n                     : s->ddesc.bMaxPacketSize0 == 64 ? LIBUSB_SPEED_HIGH\n                     : LIBUSB_SPEED_FULL;\n    }\n#endif\n    udev->speed = speed_map[libusb_speed];@' ${QEMU_DIR}/hw/usb/host-libusb.c \
     && grep -q 'Host kernels < 4.14 cannot report speed' ${QEMU_DIR}/hw/usb/host-libusb.c
 
+# Since 11.2 the periodic device scan also covers a device opened through
+# hostdevice=, and closes whatever it did not find. With discovery off (above) it
+# never finds anything, so the guest would lose every passed device at once.
+RUN sed -i '/if (s->seen == 0) {/{n;s/if (s->dh) {/if (s->dh \&\& !s->hostdevice) {/}' ${QEMU_DIR}/hw/usb/host-libusb.c \
+    && grep -q 'if (s->dh && !s->hostdevice) {' ${QEMU_DIR}/hw/usb/host-libusb.c
+
 # statx() is only in Bionic from API 30, and older Android may kill an app for an
 # unlisted syscall, so leave out the optional STATX_DIOALIGN probe. QEMU then
 # falls back to its other alignment probes, as it did before 11.1.4.
 RUN sed -i 's/^#if defined(__linux__) && defined(STATX_DIOALIGN)$/#if defined(__linux__) \&\& defined(STATX_DIOALIGN) \&\& !defined(__ANDROID__)/' ${QEMU_DIR}/block/file-posix.c \
     && grep -q 'defined(STATX_DIOALIGN) && !defined(__ANDROID__)' ${QEMU_DIR}/block/file-posix.c
 
-RUN cd ${QEMU_DIR} && ./configure --cc="${CC}" --cross-prefix="${LLVM}/bin/llvm-" --extra-cflags="-fPIC -DANDROID -include /opt/shm_shim.h -I${PREFIX}/include -I${PREFIX}/include/glib-2.0 -I${PREFIX}/lib/glib-2.0/include" --extra-ldflags="-L${PREFIX}/lib -Wl,-z,max-page-size=16384 ${PREFIX}/lib/libucontext.a ${PREFIX}/lib/libshm.a ${PREFIX}/lib/libqemujmp.a" --prefix=/opt/qemu-out --target-list=aarch64-softmmu --enable-tcg --enable-slirp --enable-virtfs --enable-libusb --enable-pie --disable-docs --disable-gtk --disable-sdl --disable-vnc --disable-vhost-user --disable-plugins --with-coroutine=ucontext && make -j$(nproc) install
+RUN cd ${QEMU_DIR} && ./configure --cc="${CC}" --cross-prefix="${LLVM}/bin/llvm-" --extra-cflags="-fPIC -DANDROID -include /opt/shm_shim.h -I${PREFIX}/include -I${PREFIX}/include/glib-2.0 -I${PREFIX}/lib/glib-2.0/include" --extra-ldflags="-L${PREFIX}/lib -Wl,-z,max-page-size=16384 ${PREFIX}/lib/libucontext.a ${PREFIX}/lib/libshm.a ${PREFIX}/lib/libqemujmp.a" --prefix=/opt/qemu-out --target-list=aarch64-softmmu --enable-tcg --enable-slirp --enable-virtfs --enable-libusb --enable-pie --disable-docs --disable-dbus-display --disable-gtk --disable-sdl --disable-vnc --disable-vhost-user --disable-plugins --with-coroutine=ucontext && make -j$(nproc) install
 
 # Bridge
 COPY podroid-bridge.c /tmp/podroid-bridge.c

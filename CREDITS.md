@@ -18,7 +18,7 @@ Podroid ships a custom build of the upstream Linux kernel (currently 7.3) config
 - Maintainers: Linus Torvalds and the Linux kernel community
 
 ### Alpine Linux
-The guest userspace is a slightly customized Alpine Linux 3.24 root filesystem.
+The guest userspace is a slightly customized Alpine Linux 3.25 root filesystem.
 
 - Project: https://alpinelinux.org
 - License: per-package (see Alpine's individual package licenses)
@@ -59,7 +59,7 @@ The in-app X11 viewer is backed by these components running inside the VM. Podro
 ## Emulation
 
 ### QEMU
-QEMU provides the machine emulation that makes everything else possible. Podroid currently builds against QEMU 11.1.4, cross-compiled for arm64 Android.
+QEMU provides the machine emulation that makes everything else possible. Podroid currently builds against QEMU 11.2.0, cross-compiled for arm64 Android.
 
 - Project: https://www.qemu.org
 - Repository: https://gitlab.com/qemu-project/qemu
