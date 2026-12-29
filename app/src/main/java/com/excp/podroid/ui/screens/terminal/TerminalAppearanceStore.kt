@@ -28,14 +28,12 @@ class TerminalAppearanceStore @Inject constructor(
      * nor a VM that all internal storage is shared with can change them; imports
      * go through SAF (`importCustomFont`).
      */
-    private val userFontsDir: java.io.File by lazy {
-        java.io.File(TerminalAppearanceFiles.root(context), "fonts").apply { mkdirs() }
-    }
+    private val userFontsDir: java.io.File
+        get() = java.io.File(TerminalAppearanceFiles.root(context), "fonts").apply { mkdirs() }
 
     /** Where user-imported themes live. Same rationale as userFontsDir. */
-    private val userThemesDir: java.io.File by lazy {
-        java.io.File(TerminalAppearanceFiles.root(context), "colors").apply { mkdirs() }
-    }
+    private val userThemesDir: java.io.File
+        get() = java.io.File(TerminalAppearanceFiles.root(context), "colors").apply { mkdirs() }
 
     /** User dir wins over bundled when names collide. */
     fun readThemeProperties(theme: String): java.util.Properties? {
