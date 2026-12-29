@@ -77,6 +77,9 @@ class TerminalAppearanceStore @Inject constructor(
         val names = (bundled + user)
             .filter { it.endsWith(".properties", ignoreCase = true) }
             .map { it.substringBeforeLast('.') }
+            // A legacy import named "default" would duplicate the built-in entry
+            // (the picker grid keys by name and crashes on a duplicate).
+            .filter { it != "default" }
             .toSortedSet(String.CASE_INSENSITIVE_ORDER)
         return listOf("default") + names.toList()
     }
@@ -172,6 +175,9 @@ class TerminalAppearanceStore @Inject constructor(
         val names = (bundled + user)
             .filter { it.endsWith(".ttf", ignoreCase = true) }
             .map { it.substringBeforeLast('.') }
+            // A legacy import named "default" would duplicate the built-in entry
+            // (the picker grid keys by name and crashes on a duplicate).
+            .filter { it != "default" }
             .toSortedSet(String.CASE_INSENSITIVE_ORDER)
         return listOf("default") + names.toList()
     }
@@ -191,16 +197,32 @@ class TerminalAppearanceStore @Inject constructor(
         }
         return try {
             // assets.openFd is a file descriptor - Typeface.createFromFile needs a real path,
-            // so we copy on demand into a per-launch cache file.
+            // so we copy on demand into a cache file. The copy is redone once per process
+            // (a cache copy left by an older APK may hold an outdated font) and goes
+            // through a temp file, so an interrupted copy never leaves a truncated font.
             val cacheFile = java.io.File(context.cacheDir, "font_$font.ttf")
-            if (!cacheFile.exists()) {
-                context.assets.open("fonts/$font.ttf").use { inp ->
-                    cacheFile.outputStream().use { out -> inp.copyTo(out) }
+            synchronized(fontsCopiedThisProcess) {
+                if (font !in fontsCopiedThisProcess || !cacheFile.exists()) {
+                    val tmp = java.io.File(context.cacheDir, "font_$font.ttf.tmp")
+                    context.assets.open("fonts/$font.ttf").use { inp ->
+                        tmp.outputStream().use { out -> inp.copyTo(out) }
+                    }
+                    if (!tmp.renameTo(cacheFile)) {
+                        tmp.delete()
+                        throw java.io.IOException("rename ${tmp.name} -> ${cacheFile.name} failed")
+                    }
+                    fontsCopiedThisProcess += font
                 }
             }
             Typeface.createFromFile(cacheFile)
-        } catch (_: Exception) { Typeface.MONOSPACE }
+        } catch (e: Exception) {
+            Log.w(TAG, "loadFont($font) failed, using monospace", e)
+            Typeface.MONOSPACE
+        }
     }
+
+    /** Bundled fonts whose cache copy was written by this process. */
+    private val fontsCopiedThisProcess = mutableSetOf<String>()
 
     /**
      * Import a `.ttf` from a SAF `Uri` into the user fonts dir.
@@ -271,6 +293,8 @@ class TerminalAppearanceStore @Inject constructor(
     private fun sanitizeFontName(filename: String): String? {
         val base = filename.substringBeforeLast('.').trim()
         val safe = base.replace(Regex("[^A-Za-z0-9_-]"), "-").trim('-').take(48)
+        // "default" is the built-in font/theme entry; an import must not take its name.
+        if (safe.equals("default", ignoreCase = true)) return "$safe-imported"
         return safe.takeIf { it.isNotEmpty() }
     }
 

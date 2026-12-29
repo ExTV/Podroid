@@ -14,7 +14,11 @@ package com.excp.podroid.ui.screens.terminal
 fun parseAlacrittyToml(toml: String): Map<String, String>? {
     // [colors.<section>] key = "#xxxxxx"
     val sectionRe = Regex("""\[colors\.(\w+)]""")
-    val kvRe = Regex("""(\w+)\s*=\s*"(#[0-9a-fA-F]{3,8})"""")
+    // Only the '#' forms TerminalColors.parse accepts (#RGB, #RRGGBB, #RRRGGGBBB,
+    // #RRRRGGGGBBBB). Any other length (4- or 8-digit alpha forms) is skipped, so a
+    // required key with one makes the import fail instead of saving a theme that
+    // TerminalColorScheme.updateWith later throws on.
+    val kvRe = Regex("""(\w+)\s*=\s*"(#(?:[0-9a-fA-F]{3}){1,4})"""")
     var section = ""
     val byKey = LinkedHashMap<String, String>()
     for (raw in toml.lines()) {
@@ -68,11 +72,13 @@ private fun argb(alpha: Int, red: Int, green: Int, blue: Int): Int =
     (alpha shl 24) or (red shl 16) or (green shl 8) or blue
 
 /**
- * Parse a `#rgb` / `#rrggbb` / `#aarrggbb` hex color into an ARGB int,
+ * Parse a `#rgb` / `#rrggbb` / `#aarrggbb` / `#rrrgggbbb` / `#rrrrggggbbbb`
+ * hex color into an ARGB int (the 9- and 12-digit forms the theme importer
+ * accepts are scaled exactly as TerminalColors.parse scales them),
  * computed with bit math so it matches android.graphics.Color.rgb/argb
  * exactly without depending on the Android framework (unmocked in a plain
  * JVM unit test). Falls back to BLACK on an unrecognized length or a bad
- * hex digit in the 3-digit form.
+ * hex digit in the 3-, 9- or 12-digit form.
  */
 fun parseHexColor(hex: String): Int {
     val clean = hex.removePrefix("#")
@@ -94,6 +100,12 @@ fun parseHexColor(hex: String): Int {
             clean.substring(4, 6).toInt(16),
             clean.substring(6, 8).toInt(16)
         )
+        9, 12 -> {
+            val n = clean.length / 3
+            val mult = 255 / (Math.pow(2.0, n * 4.0) - 1)
+            val c = (0 until 3).map { clean.substring(it * n, (it + 1) * n).toIntOrNull(16) ?: return BLACK }
+            rgb((c[0] * mult).toInt(), (c[1] * mult).toInt(), (c[2] * mult).toInt())
+        }
         else -> BLACK
     }
 }

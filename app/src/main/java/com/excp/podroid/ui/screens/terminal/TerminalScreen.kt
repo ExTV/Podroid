@@ -1,6 +1,7 @@
 package com.excp.podroid.ui.screens.terminal
 
 import android.app.Activity
+import android.graphics.Typeface
 import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -12,6 +13,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,10 +44,13 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -149,7 +157,14 @@ fun TerminalScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.navigationBars)
+            // Cutout sides too: in landscape a camera hole would otherwise cover
+            // the first columns and the extra-keys row. The top is left to the
+            // top bar, which pads for the status bar.
+            .windowInsetsPadding(
+                WindowInsets.navigationBars.union(
+                    WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+                )
+            )
             .windowInsetsPadding(WindowInsets.ime)
     ) {
         PodroidTopBar(
@@ -319,11 +334,18 @@ private fun TerminalSurface(
     val colorTheme by viewModel.terminalColorTheme.collectAsStateWithLifecycle()
     val terminalFont by viewModel.terminalFont.collectAsStateWithLifecycle()
 
-    // Resolve typeface + palette here (cheap: asset reads, font cache lookup).
-    // Each is keyed on its specific upstream string so a theme change does not
-    // re-resolve the font and vice versa.
-    val typeface = remember(terminalFont) { viewModel.loadFont(terminalFont) }
-    val themeBg = remember(colorTheme) { viewModel.loadColorTheme(colorTheme) }
+    // Resolve typeface + palette here. Each is keyed on its specific upstream
+    // string so a theme change does not re-resolve the font and vice versa.
+    // appearanceRevision re-resolves both after a re-import under the same name.
+    // The font loads on Dispatchers.IO: the first load of a bundled font copies
+    // a multi-megabyte asset into cacheDir. Until it is ready the View keeps
+    // Typeface.MONOSPACE (its initial renderer font); on a font change the
+    // previous typeface stays until the new one is ready. setTypeface() then
+    // rebuilds the renderer and re-derives the grid from the new metrics.
+    val typeface by produceState<Typeface>(Typeface.MONOSPACE, terminalFont, viewModel.appearanceRevision) {
+        value = withContext(Dispatchers.IO) { viewModel.loadFont(terminalFont) }
+    }
+    val themeBg = remember(colorTheme, viewModel.appearanceRevision) { viewModel.loadColorTheme(colorTheme) }
 
     Box(modifier = modifier) {
         // The View is created per-Composition-context (i.e. per Activity).

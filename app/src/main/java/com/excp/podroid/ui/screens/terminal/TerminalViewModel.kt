@@ -12,15 +12,16 @@
  *   TerminalSession.updateSize(cols, rows)
  *     → ioctl(pty_master, TIOCSWINSZ)          [Termux JNI]
  *     → SIGWINCH → bridge process
- *     → bridge debounces (RESIZE_DEBOUNCE_MS, currently 200 ms) so a
+ *     → bridge debounces (RESIZE_DEBOUNCE_MS, currently 80 ms) so a
  *       keyboard-slide animation collapses to one event
  *     → reads final size via TIOCGWINSZ
  *     → writes "RESIZE rows cols\n" to ctrl.sock (= /dev/hvc1 in the VM)
- *     → init-podroid resize daemon calls stty on /dev/hvc0
+ *     → podroid-resize OpenRC service calls stty on /dev/hvc0
  *     → Linux sends SIGWINCH to the VM's foreground process group
  *     → nvim / htop / btop redraws correctly
  *
- * No reflection, no emulator injection, no sz stdin injection.
+ * TerminalScreen attaches the session's emulator to the TerminalView directly
+ * (view.mEmulator); there is no sz stdin injection.
  */
 package com.excp.podroid.ui.screens.terminal
 
@@ -240,7 +241,16 @@ class TerminalViewModel @Inject constructor(
     fun deleteCustomTheme(name: String): Boolean = appearanceStore.deleteCustomTheme(name)
 
     /** Import a theme from a terminalcolors.com URL. See [TerminalAppearanceStore.importThemeFromUrl]. */
-    suspend fun importThemeFromUrl(input: String): String? = appearanceStore.importThemeFromUrl(input)
+    suspend fun importThemeFromUrl(input: String): String? =
+        appearanceStore.importThemeFromUrl(input)?.also { appearanceRevision++ }
+
+    /**
+     * Bumped on every successful font or theme import. Re-importing under the
+     * selected name leaves the selection string unchanged, so TerminalScreen
+     * keys its typeface and palette on this too to re-resolve the new file.
+     */
+    var appearanceRevision by mutableStateOf(0)
+        private set
 
     /** List available fonts. See [TerminalAppearanceStore.listAvailableFonts]. */
     fun listAvailableFonts(): List<String> = appearanceStore.listAvailableFonts()
@@ -252,7 +262,8 @@ class TerminalViewModel @Inject constructor(
     fun loadFont(font: String): Typeface = appearanceStore.loadFont(font)
 
     /** Import a `.ttf` from a SAF `Uri`. See [TerminalAppearanceStore.importCustomFont]. */
-    fun importCustomFont(uri: android.net.Uri): String? = appearanceStore.importCustomFont(uri)
+    fun importCustomFont(uri: android.net.Uri): String? =
+        appearanceStore.importCustomFont(uri)?.also { appearanceRevision++ }
 
     /** Remove a previously-imported custom font. See [TerminalAppearanceStore.deleteCustomFont]. */
     fun deleteCustomFont(name: String): Boolean = appearanceStore.deleteCustomFont(name)
@@ -284,8 +295,10 @@ class TerminalViewModel @Inject constructor(
             // a bridge crash) — not a VM shutdown. Signal the screen to drop the
             // dead session and reconnect so the user isn't stranded on a
             // "[Process completed]" buffer. On a real VM shutdown vmState is no
-            // longer Running, so we leave teardown to the normal path.
-            if (vmState.value !is VmState.Running) return
+            // longer Running, so we leave teardown to the normal path. During a
+            // stop the engines keep state Running until cleanup, so the stopping
+            // flag also rules out reconnecting a bridge to a dying VM.
+            if (vmState.value !is VmState.Running || engine.stopping.value) return
             if (_reconnectExhausted.value) return  // waiting on a manual retry
 
             // Governor: a chardev that accepts the connection then immediately
@@ -364,9 +377,15 @@ class TerminalViewModel @Inject constructor(
         override fun onSingleTapUp(e: MotionEvent?) {
             val view = viewRef?.get() ?: return
             // OSC 8: tap on a hyperlinked region launches the URL instead of the keyboard.
+            // The target is guest-controlled and hidden behind display text, so
+            // only http/https may open (same allowlist as the host-bridge open-url).
             if (e != null) {
                 val url = view.getHyperlinkAt(e.x, e.y)
                 if (!url.isNullOrEmpty()) {
+                    if (!com.excp.podroid.util.WebUrl.isHttpOrHttps(url)) {
+                        Log.w(TAG, "Refusing to open non-http(s) hyperlink")
+                        return
+                    }
                     runCatching {
                         val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
                             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -423,18 +442,29 @@ class TerminalViewModel @Inject constructor(
             // Ctrl+Space, which must emit NUL (readline set-mark, Emacs C-Space) —
             // return false so TerminalView applies its canonical sub-64 control
             // mapping instead of us writing the raw code point and swallowing it.
-            // extraCtrl is left set: when the Ctrl came from the on-screen sticky
-            // key (not a hardware modifier) the view reads it back via readControlKey().
+            // The view read readControlKey() into ctrlDown before calling us, so
+            // clearing the sticky key here still applies it to this key, and the
+            // key is consumed like every other one instead of staying latched.
             if (ctrl && codePoint !in 64..127) {
+                extraCtrl = false
                 extraAlt = false
                 return false
             }
-            val bytes: ByteArray = if (ctrl) {
-                byteArrayOf((codePoint and 0x1f).toByte())
-            } else {
-                val charBytes = String(Character.toChars(codePoint)).toByteArray(Charsets.UTF_8)
-                if (extraAlt) byteArrayOf(27) + charBytes else charBytes
+            // TerminalView has already folded the hardware Left-Alt and the sticky
+            // readAltKey()/readControlKey() state into its own altDown/controlDown
+            // before calling us, and its fallback writes writeCodePoint(altDown, ...),
+            // which ESC-prefixes for Alt. Only the view knows the hardware Alt, so
+            // defer to it for plain code points and for Ctrl+letter / Ctrl+[ \ ] ^ _,
+            // where its mapping equals codePoint and 0x1f.
+            if (!ctrl || codePoint in 'a'.code..'z'.code || codePoint in 'A'.code..'_'.code) {
+                extraCtrl = false
+                extraAlt = false
+                return false
             }
+            // Ctrl + @ ` { | } ~ DEL: the view has no mapping for these, keep the
+            // canonical codePoint and 0x1f (hardware Alt is not visible here).
+            val ctrlByte = (codePoint and 0x1f).toByte()
+            val bytes = if (extraAlt) byteArrayOf(27, ctrlByte) else byteArrayOf(ctrlByte)
             session?.write(bytes, 0, bytes.size)
             extraCtrl = false
             extraAlt = false
@@ -468,8 +498,9 @@ class TerminalViewModel @Inject constructor(
     }
 
     /**
-     * Force-create a new session. Called when the VM restarts to replace the
-     * stale session from the previous run with a fresh one.
+     * Drops the current session so the next [createSession] makes a fresh one.
+     * TerminalScreen calls it on every bind and on every reconnect signal, not
+     * only when the VM restarts.
      */
     fun resetOnRestart() {
         attached = false

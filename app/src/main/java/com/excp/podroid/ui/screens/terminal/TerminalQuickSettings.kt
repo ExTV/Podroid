@@ -106,12 +106,16 @@ internal fun QuickSettingsDialog(
     var fontToDelete    by remember { mutableStateOf<String?>(null) }
     var themeToDelete   by remember { mutableStateOf<String?>(null) }
 
+    val importScope = rememberCoroutineScope()
     val fontImport = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            val name = viewModel.importCustomFont(uri)
-            if (name != null) { onFontChange(name); bump++ }
+            // Off the main thread: a slow SAF provider copy (up to 16 MiB) would block the UI.
+            importScope.launch {
+                val name = withContext(Dispatchers.IO) { viewModel.importCustomFont(uri) }
+                if (name != null) { onFontChange(name); bump++ }
+            }
         }
     }
     val fontMimes = remember { arrayOf("font/ttf", "application/x-font-ttf", "application/octet-stream") }

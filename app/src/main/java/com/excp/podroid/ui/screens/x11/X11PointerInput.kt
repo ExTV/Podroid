@@ -205,8 +205,12 @@ internal suspend fun PointerInputScope.x11PointerLoop(
                     moved += abs(dx) + abs(dy)
                     if (pressed.size >= 2) {
                         // Transitioning 1->2 fingers: release left if held
-                        // so we don't send a left+scroll chord.
-                        if (leftHeld) { viewModel.release(VncClient.BTN_LEFT); leftHeld = false }
+                        // so we don't send a left+scroll chord. That also ends a
+                        // drag lock, so the next tap clicks instead of dropping it.
+                        if (leftHeld) {
+                            viewModel.release(VncClient.BTN_LEFT); leftHeld = false
+                            lockState.dragLocked = false
+                        }
                         scrollAcc += dy
                         while (abs(scrollAcc) >= 60f) {
                             viewModel.scroll(scrollAcc < 0, 1)

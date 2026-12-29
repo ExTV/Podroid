@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -76,6 +77,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -226,6 +228,8 @@ fun X11Screen(
     val pointerLockState = remember { X11PointerLockState() }
     var ctrlActive by remember { mutableStateOf(false) }
     var altActive  by remember { mutableStateOf(false) }
+    // Accent from a hardware-keyboard dead key, combined with the next char.
+    var pendingAccent by remember { mutableIntStateOf(0) }
 
     fun sendWithModifiers(keysym: Int) {
         // Snapshot then clear the one-shot modifiers BEFORE emitting, so the
@@ -290,7 +294,17 @@ fun X11Screen(
                             (android.view.KeyEvent.META_SHIFT_ON or android.view.KeyEvent.META_CAPS_LOCK_ON)
                     )
                     if (cased == 0) return@onPreviewKeyEvent false
-                    keysym = keysymForHardwareChar(cased)
+                    if (cased and android.view.KeyCharacterMap.COMBINING_ACCENT != 0) {
+                        // Dead key: the high bit is set, so the value is not a
+                        // keysym. Hold the accent for the next key instead.
+                        pendingAccent = cased and android.view.KeyCharacterMap.COMBINING_ACCENT_MASK
+                        return@onPreviewKeyEvent true
+                    }
+                    val composed = if (pendingAccent != 0) {
+                        android.view.KeyCharacterMap.getDeadChar(pendingAccent, cased)
+                    } else 0
+                    pendingAccent = 0
+                    keysym = keysymForHardwareChar(if (composed != 0) composed else cased)
                     shiftWrap = false
                 }
                 wrapWithModifiers(keysym, shiftWrap, ctrl, alt).forEach {
@@ -304,6 +318,14 @@ fun X11Screen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                // Out of fullscreen the system bars are shown under edge-to-edge,
+                // so keep the extra-keys row and framebuffer clear of the
+                // navigation bar, like the terminal. Fullscreen skips it so a
+                // transient swipe-in bar never resizes the framebuffer.
+                .then(
+                    if (fullscreen) Modifier
+                    else Modifier.windowInsetsPadding(WindowInsets.navigationBars)
+                )
                 // Push the bottom of the layout up by the IME height when the
                 // soft keyboard opens. Effect: extra-keys row rides above the
                 // keyboard, AndroidView (weight=1) shrinks to fill the gap.
@@ -500,7 +522,12 @@ fun X11Screen(
                             imeDiffStrokes(old.text, new.text).forEach { viewModel.sendKey(it.keysym, it.down) }
                             // Keep the rolling buffer so future deletions are
                             // observable, but cap it to avoid accumulating without bound.
-                            imeBuf = if (new.text.length > 128) TextFieldValue(new.text.takeLast(64)) else new
+                            // The trimmed value keeps the caret at the end, so the next
+                            // keystroke appends instead of inserting at offset 0.
+                            imeBuf = if (new.text.length > 128) {
+                                val tail = new.text.takeLast(64)
+                                TextFieldValue(tail, selection = TextRange(tail.length))
+                            } else new
                         }
                     },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),

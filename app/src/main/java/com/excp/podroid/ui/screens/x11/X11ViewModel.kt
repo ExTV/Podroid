@@ -263,6 +263,13 @@ class X11ViewModel @Inject constructor(
                     } else if (isActive) {
                         _connection.value = X11ConnectionState.Failed(e.message ?: "unknown")
                     }
+                } catch (e: OutOfMemoryError) {
+                    // A server resize to a very large desktop (custom sizes go up to
+                    // MAX_RESOLUTION) can need more heap than the framebuffer and
+                    // scratch arrays fit in. That is an Error, not an Exception, so
+                    // report it here instead of crashing the app.
+                    Log.e("X11ViewModel", "Framebuffer allocation failed", e)
+                    if (isActive) _connection.value = X11ConnectionState.Failed(e.message ?: "out of memory")
                 } finally {
                     _cursorShape.value = null
                     rfbOut = null

@@ -61,6 +61,38 @@ class TerminalThemeParsingTest {
         assertEquals("#eeeeee", parsed?.get("color15"))
     }
 
+    @Test fun `3-digit colors are accepted`() {
+        val toml = validToml.replace("background = \"#101010\"", "background = \"#123\"")
+        assertEquals("#123", parseAlacrittyToml(toml)?.get("background"))
+    }
+
+    @Test fun `8-digit required color rejects the import`() {
+        val toml = validToml.replace("background = \"#101010\"", "background = \"#10101080\"")
+        assertNull(parseAlacrittyToml(toml))
+    }
+
+    @Test fun `4- 5- and 7-digit required colors reject the import`() {
+        for (bad in listOf("#1234", "#12345", "#1234567")) {
+            val toml = validToml.replace("red = \"#ff0000\"", "red = \"$bad\"")
+            assertNull(bad, parseAlacrittyToml(toml))
+        }
+    }
+
+    @Test fun `unsupported optional color is dropped, never saved`() {
+        val toml = validToml.replace("red = \"#ff1111\"", "red = \"#ff111180\"")
+        val parsed = parseAlacrittyToml(toml)
+        assertEquals("#101010", parsed?.get("background"))
+        assertNull(parsed?.get("color9"))
+    }
+
+    @Test fun `every accepted value has a length TerminalColors parse understands`() {
+        val parsed = parseAlacrittyToml(validToml.replace("#101010", "#111222333"))!!
+        for (v in parsed.values) {
+            val digits = v.removePrefix("#").length
+            assert(digits in 3..12 && digits % 3 == 0) { v }
+        }
+    }
+
     @Test fun `parseHexColor expands 3-digit hex by x17`() {
         // r=0, g=15*17=255, b=8*17=136
         assertEquals(0xFF00FF88.toInt(), parseHexColor("#0f8"))
@@ -72,6 +104,18 @@ class TerminalThemeParsingTest {
 
     @Test fun `parseHexColor reads 8-digit hex as aarrggbb`() {
         assertEquals(0x80112233.toInt(), parseHexColor("#80112233"))
+    }
+
+    @Test fun `parseHexColor scales 9-digit hex like TerminalColors`() {
+        // 0x800 * 255 / 0xfff = 127.5, truncated to 127
+        assertEquals(0xFF7F0000.toInt(), parseHexColor("#800000000"))
+        assertEquals(0xFFFFFFFF.toInt(), parseHexColor("#fffffffff"))
+    }
+
+    @Test fun `parseHexColor scales 12-digit hex like TerminalColors`() {
+        // 0x8000 * 255 / 0xffff = 127.5, truncated to 127
+        assertEquals(0xFF007F00.toInt(), parseHexColor("#000080000000"))
+        assertEquals(0xFF000000.toInt(), parseHexColor("#00000000zzzz"))
     }
 
     @Test fun `parseHexColor falls back to black on junk input`() {
