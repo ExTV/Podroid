@@ -2,7 +2,7 @@
    Auto Backup rules for Android 6 to 11 (Android 12+ reads data_extraction_rules.xml;
    keep the two exclude lists identical).
    Backed up: settings (files/datastore, files/podroid_lang_cache) and imported terminal
-   fonts and themes (external files dir). Excluded: the VM disk, every asset extracted
+   fonts and themes (files/terminal-appearance). Excluded: the VM disk, every asset extracted
    from the APK (re-extracted on launch), runtime sockets, logs, and UML/AVF runtime state.
    cacheDir is never backed up by Android, so it needs no rule.
 -->

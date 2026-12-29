@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import com.excp.podroid.ui.screens.terminal.TerminalAppearanceFiles
 import com.excp.podroid.util.AssetExtractionSupport
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 import java.io.File
@@ -38,7 +39,12 @@ class PodroidApplication : Application() {
         exemptHiddenApi()
         // Extract off the main thread: the squashfs alone is ~225 MB and
         // blocking onCreate on first install/upgrade would ANR the cold start.
-        appScope.launch { extractAssets() }
+        appScope.launch {
+            // Before extractAssets: the VM waits for that, and the move must be
+            // done before a guest can write to shared storage.
+            TerminalAppearanceFiles.root(this@PodroidApplication)
+            extractAssets()
+        }
     }
 
     /**

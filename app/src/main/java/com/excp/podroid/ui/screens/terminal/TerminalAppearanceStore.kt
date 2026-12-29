@@ -3,7 +3,7 @@
  * Copyright (C) 2024-2026 Podroid contributors
  *
  * Theme and font file handling for the terminal: bundled assets plus
- * user-imported themes/fonts under getExternalFilesDir. Moved out of
+ * user-imported themes/fonts (see TerminalAppearanceFiles). Moved out of
  * TerminalViewModel so the ViewModel stays focused on session wiring;
  * TerminalViewModel keeps one-line delegates to the public methods here so
  * TerminalScreen/TerminalQuickSettings call sites are unchanged.
@@ -24,18 +24,17 @@ class TerminalAppearanceStore @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
     /**
-     * Where user-imported fonts live. App-private external dir means no permission
-     * prompts and a clean uninstall, but it's not visible to third-party file
-     * managers on Android 11+ - so we drive imports via SAF (`importCustomFont`)
-     * rather than asking users to "drop a .ttf into a folder".
+     * Where user-imported fonts live. Private app storage, so neither other apps
+     * nor a VM that all internal storage is shared with can change them; imports
+     * go through SAF (`importCustomFont`).
      */
     private val userFontsDir: java.io.File by lazy {
-        java.io.File(context.getExternalFilesDir(null), "fonts").apply { mkdirs() }
+        java.io.File(TerminalAppearanceFiles.root(context), "fonts").apply { mkdirs() }
     }
 
     /** Where user-imported themes live. Same rationale as userFontsDir. */
     private val userThemesDir: java.io.File by lazy {
-        java.io.File(context.getExternalFilesDir(null), "colors").apply { mkdirs() }
+        java.io.File(TerminalAppearanceFiles.root(context), "colors").apply { mkdirs() }
     }
 
     /** User dir wins over bundled when names collide. */
