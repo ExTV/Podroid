@@ -141,6 +141,7 @@ RUN printf '%s\n' \
     'CONFIG_ANDROID_BINDERFS=y' \
     'CONFIG_ANDROID_BINDER_DEVICES="binder,hwbinder,vndbinder"' \
     'CONFIG_PSI=y' \
+    'CONFIG_WIREGUARD=y' \
     '# CONFIG_ARM64_HAFT is not set' \
     > /tmp/forced_builtin.config
 RUN cd linux-${KERNEL_VERSION} \
@@ -172,7 +173,7 @@ RUN cd linux-${KERNEL_VERSION} \
                   NFSD NFSD_V4 NFS_FS NFS_V4 SUNRPC CONFIGFS_FS \
                   TARGET_CORE TCM_IBLOCK TCM_FILEIO ISCSI_TARGET ISCSI_TCP \
                   ANDROID_BINDER_IPC ANDROID_BINDERFS PSI \
-                  NET_SCH_TBF ZRAM ZRAM_BACKEND_LZ4 ZRAM_DEF_COMP_LZ4; do \
+                  VXLAN WIREGUARD NET_SCH_TBF ZRAM ZRAM_BACKEND_LZ4 ZRAM_DEF_COMP_LZ4; do \
            grep -q "^CONFIG_${opt}=y\$" .config \
                || { echo "FATAL: CONFIG_${opt} is not =y after merge" >&2; \
                     grep "CONFIG_${opt}" .config >&2; exit 1; }; \
