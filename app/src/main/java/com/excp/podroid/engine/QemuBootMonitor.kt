@@ -8,6 +8,7 @@ import android.net.LocalSocket
 import android.net.LocalSocketAddress
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -41,8 +42,12 @@ class QemuBootMonitor(
     private val consoleBuilder = StringBuilder()
     @Volatile private var socket: LocalSocket? = null
 
-    /** Wait for the sock file, connect, run the read loop on [scope]. */
-    fun connectAndRun(scope: CoroutineScope, isAlive: () -> Boolean) {
+    /**
+     * Wait for the sock file, connect, run the read loop on [scope]. The
+     * returned job completes once the loop has consumed the socket's EOF, so a
+     * caller can wait for the last console bytes after the VM process exits.
+     */
+    fun connectAndRun(scope: CoroutineScope, isAlive: () -> Boolean): Job =
         scope.launch {
             val sockFile = File(serialSockPath)
             var waited = 0L
@@ -71,7 +76,6 @@ class QemuBootMonitor(
                 Log.d(TAG, "Boot monitor disconnected")
             }
         }
-    }
 
     /**
      * Drive the read loop from any InputStream. Test seam: no LocalSocket, no

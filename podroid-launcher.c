@@ -8,8 +8,14 @@
  * reboot or manual kill.
  *
  * Fix: a tiny wrapper that calls prctl(PR_SET_PDEATHSIG, SIGKILL) before
- * exec'ing the real QEMU binary. The kernel then guarantees the child dies
- * with the parent, regardless of the cause (uninstall, OOM, force-stop, crash).
+ * exec'ing the real QEMU binary. The kernel then kills the child when the
+ * parent dies, whatever the cause (uninstall, OOM, force-stop, crash).
+ *
+ * Caveat: the "parent" here is the THREAD that forked us, not the app
+ * process. The signal also fires when that thread exits while the app stays
+ * alive, so callers must spawn from a dedicated thread that outlives the
+ * child (QemuEngine and UmlEngine do); a recycled pool thread kills a healthy
+ * VM with SIGKILL.
  *
  * PR_SET_PDEATHSIG is a Linux syscall stable since Linux 2.6, supported on
  * every Android version (9 through 17+). It is NOT cleared by a regular
@@ -37,7 +43,8 @@ int main(int argc, char *argv[]) {
         return 2;
     }
 
-    /* Tell the kernel to send us SIGKILL when our parent process exits.
+    /* Tell the kernel to send us SIGKILL when the thread that forked us exits
+     * (on Linux the death signal is tied to the parent thread, not process).
      * Failure here is non-fatal — we still launch QEMU, just without the
      * orphan-cleanup guarantee (i.e. revert to today's behavior). */
     (void)prctl(PR_SET_PDEATHSIG, SIGKILL, 0, 0, 0);

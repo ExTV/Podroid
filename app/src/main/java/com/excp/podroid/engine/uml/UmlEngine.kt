@@ -48,6 +48,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
@@ -374,7 +375,7 @@ class UmlEngine @Inject constructor(
                 detector, _consoleText, SOCKET_READY_TIMEOUT_MS,
             )
             bootMonitor = monitor
-            monitor.connectAndRun(scope) { proc.isAlive }
+            val monitorJob = monitor.connectAndRun(scope) { proc.isAlive }
 
             val startMs = System.currentTimeMillis()
             var socketsReady = false
@@ -383,6 +384,7 @@ class UmlEngine @Inject constructor(
                     val exitCode = proc.exitValue()
                     lastExitCode = exitCode
                     Log.e(TAG, "UML died during startup, exit code: $exitCode")
+                    awaitConsoleDrain(monitorJob)
                     lastOutcome = RunOutcome(false, _stopping.value, exitCode, false, outcomeTail())
                     val userStopped = _stopping.value
                     val earlyState = if (userStopped) VmState.Stopped
@@ -423,6 +425,10 @@ class UmlEngine @Inject constructor(
             val exitCode = withContext(dispatcher) { proc.waitFor() }
             lastExitCode = exitCode
             Log.d(TAG, "UML supervisor exited: $exitCode")
+            // The outcome is classified from the console tail: let the boot
+            // monitor consume what the supervisor drained before it exited, as
+            // UmlProbe does, so a fatal signature in the last bytes is not missed.
+            awaitConsoleDrain(monitorJob)
             val priorError = _state.value as? VmState.Error
             // A user stop can end nonzero (the supervisor SIGKILLs the group after
             // its grace period, or the router dies on the way down); that is still
@@ -625,6 +631,13 @@ class UmlEngine @Inject constructor(
         }
     }
 
+    /** Waits up to [EXIT_DRAIN_MS] for the boot monitor to read the console's EOF. */
+    private suspend fun awaitConsoleDrain(monitorJob: Job) {
+        if (withTimeoutOrNull(EXIT_DRAIN_MS) { monitorJob.join() } == null) {
+            Log.w(TAG, "Boot monitor did not reach EOF within ${EXIT_DRAIN_MS}ms of the exit")
+        }
+    }
+
     private fun outcomeTail(): String = _consoleText.value.takeLast(OUTCOME_TAIL_CHARS)
 
     private fun recordStderr(chunk: String) {
@@ -651,6 +664,8 @@ class UmlEngine @Inject constructor(
 
         private const val SOCKET_READY_TIMEOUT_MS = 10_000L
         private const val BOOT_READY_SAFETY_MS = 120_000L
+        /** Same bound as UmlProbe's: time for the monitor to read the last console bytes. */
+        private const val EXIT_DRAIN_MS = 500L
 
         /** Above the supervisor's own 60 s graceful window, so it normally wins. */
         private const val STOP_GRACE_S = 65L

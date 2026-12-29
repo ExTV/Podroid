@@ -49,10 +49,11 @@
 #define RESIZE_DEBOUNCE_MS 80
 
 /* Fallback select() timeout used ONLY when the self-pipe couldn't be created
- * (socketpair() failed). Without a wake fd the handlers can't nudge select(),
- * and Bionic installs handlers with SA_RESTART, so a blocked select() with a
- * NULL timeout silently auto-restarts on SIGTERM instead of returning — the
- * loop would never see g_shutdown and shutdown/resize would wedge. Re-checking
+ * (socketpair() failed). Without a wake fd the handlers can't nudge select().
+ * Linux never restarts select() after a handler (it returns EINTR even under
+ * SA_RESTART), but a signal that lands between the flag check and the select()
+ * call is missed, and a NULL timeout would then block until the next I/O, so
+ * the loop would not see g_shutdown and shutdown/resize would wedge. Re-checking
  * the signal flags every 50 ms (the bridge's pre-self-pipe poll interval)
  * keeps shutdown and resize responsive. The self-pipe fast path keeps a NULL
  * (block-forever) timeout, so this costs nothing on the normal path. */
@@ -72,7 +73,7 @@ static long                  g_winch_last_ms  = 0;
  * polling timeout — keystroke round-trip drops by up to ~50 ms. */
 static int                   g_wake_fd[2] = { -1, -1 };
 
-/* Saved PTY-master termios captured before cfmakeraw(), restored in cleanup()
+/* Saved PTY-slave (stdin) termios captured before cfmakeraw(), restored in cleanup()
  * so the PTY isn't left in raw mode if it ever outlives this process. */
 static struct termios        g_saved_termios;
 static int                   g_termios_saved = 0;
@@ -159,7 +160,7 @@ static void send_resize(void) {
 }
 
 static void cleanup(void) {
-    /* Restore the PTY master to its pre-raw line discipline. The bridge
+    /* Restore the PTY slave (stdin) to its pre-raw line discipline. The bridge
      * normally owns the PTY for its whole lifetime, but if it ever outlives
      * the bridge this prevents a stuck raw terminal. */
     if (g_termios_saved) {

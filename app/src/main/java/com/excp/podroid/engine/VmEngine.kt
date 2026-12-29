@@ -16,9 +16,10 @@ import kotlinx.coroutines.flow.StateFlow
 
 /**
  * The seam between Podroid's UI/service layer and a concrete VM runtime
- * (QEMU/TCG today, AVF/pKVM on Pixel 8+ with `adb pm grant`). Implementations
- * are picked by `EngineFactory` at service-construction time and live for the
- * lifetime of the foreground service; swapping requires the VM to be stopped.
+ * (QEMU/TCG, AVF/pKVM on Pixel 8+ with `adb pm grant`, or opt-in UML).
+ * Implementations are process singletons; [EngineHolder] is the single binding,
+ * picks the concrete engine off the main thread when it is built, and re-picks
+ * when the backend selection changes; swapping requires the VM to be stopped.
  */
 interface VmEngine {
     val state: StateFlow<VmState>

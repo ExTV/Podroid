@@ -192,10 +192,12 @@ class UsbPassthroughManager @Inject constructor(
             // returns, QEMU has its own copy and we close this local dup. The
             // UsbDeviceConnection itself stays open in `active` until detach().
             val pfd = ParcelFileDescriptor.fromFd(connection.fileDescriptor)
+            // Every exit that does not hand the connection to `active` closes it
+            // in finally, including a cancellation from stop() mid round-trip.
+            var kept = false
             try {
                 val fdSetId = qmp.addFd(pfd.fileDescriptor).getOrElse { e ->
                     Log.w(TAG, "add-fd failed for ${device.deviceName}", e)
-                    connection.close()
                     return
                 }
                 val qemuId = "podroid_usb_${device.deviceId}"
@@ -206,7 +208,6 @@ class UsbPassthroughManager @Inject constructor(
                 qmp.deviceAdd(args).onFailure { e ->
                     Log.w(TAG, "device_add usb-host failed for ${device.deviceName}", e)
                     qmp.removeFd(fdSetId)
-                    connection.close()
                     return
                 }
                 if (!started) {
@@ -214,13 +215,14 @@ class UsbPassthroughManager @Inject constructor(
                     // The VM is being torn down, so the guest side needs no device_del
                     // (same rationale as stop()); just release the Android handle and
                     // don't resurrect an entry stop() already cleared.
-                    connection.close()
                     return
                 }
                 active[device.deviceName] = Entry(connection, fdSetId, qemuId)
+                kept = true
                 Log.i(TAG, "Passed USB device ${device.deviceName} -> guest ($qemuId)")
             } finally {
                 runCatching { pfd.close() }
+                if (!kept) runCatching { connection.close() }
             }
         }
     }

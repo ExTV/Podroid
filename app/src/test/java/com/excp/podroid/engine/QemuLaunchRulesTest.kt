@@ -60,6 +60,14 @@ class QemuLaunchRulesTest {
     }
 
     @Test
+    fun `user rules to guest port 22 stay off the launch command line`() {
+        // tcp:22:22 can never bind (privileged host port) and tcp:2222:22 may hit
+        // a taken port; either would make SLIRP exit QEMU on every boot.
+        val inline = inlineLaunchRules(listOf(user(22), user(2222, 22), PortForwardRule(9922, 22, "udp")))
+        assertEquals(emptyList<PortForwardRule>(), inline)
+    }
+
+    @Test
     fun `a thousand user rules collapse to the implicit ones`() {
         // The exact shape of the report: seq 30000 31000 through podroid-forward,
         // plus the three the app injects itself.

@@ -18,9 +18,9 @@
  *
  *   ctrl.sock     — QEMU virtio-console (/dev/hvc1 in the VM). Resize signal
  *                   channel only. Bridge writes "RESIZE rows cols\n" on
- *                   SIGWINCH (debounced by RESIZE_DEBOUNCE_MS); the resize
- *                   daemon in init-podroid stty's hvc0 to deliver SIGWINCH
- *                   to the foreground TUI inside the VM.
+ *                   SIGWINCH (debounced by RESIZE_DEBOUNCE_MS); the
+ *                   podroid-resize OpenRC service stty's hvc0 to deliver
+ *                   SIGWINCH to the foreground TUI inside the VM.
  */
 package com.excp.podroid.engine
 
@@ -28,6 +28,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.util.Log
 import com.excp.podroid.data.repository.PortForwardRule
+import com.excp.podroid.service.PodroidService
 import com.excp.podroid.util.HostMetrics
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
@@ -74,7 +75,7 @@ class QemuEngine @Inject constructor(
     /**
      * Wall-clock millis at which this VM reached Running, or null when not
      * running. Set on every →Running transition (BootStageDetector's onReady
-     * and the 60s boot-timeout fallback) and cleared in cleanup(); read by the
+     * and the BOOT_READY_SAFETY_MS boot-timeout fallback) and cleared in cleanup(); read by the
      * UI uptime readout via the [VmEngine] override.
      */
     @Volatile
@@ -167,6 +168,10 @@ class QemuEngine @Inject constructor(
 
     /** Set once cleanup() has run for the current VM lifetime; reset by start(). */
     private val cleanedUp = AtomicBoolean(true)
+
+    /** A stop() that arrived before QEMU was spawned; start() honors it. Mirrors UmlEngine. */
+    @Volatile
+    private var pendingStop = false
 
     /**
      * Serializes the start() re-entrancy guard with the Starting state write so
@@ -264,6 +269,15 @@ class QemuEngine @Inject constructor(
         _state.value = VmState.Error(message)
     }
 
+    /** Ends a start() that was stopped before QEMU spawned: Stopped, as on UmlEngine. */
+    private fun finishStoppedBeforeSpawn() {
+        cleanedUp.set(true)
+        bootStartTime = 0L
+        _stopping.value = false
+        _state.value = VmState.Stopped
+        _bootStage.value = ""
+    }
+
     override suspend fun start(portForwards: List<PortForwardRule>, config: VmConfig) {
         // Atomically check the re-entrancy guard AND claim Starting before any
         // I/O, so two concurrent ACTION_STARTs can't both pass the guard and
@@ -276,6 +290,7 @@ class QemuEngine @Inject constructor(
             cleanedUp.set(false)
             bootStartTime = System.currentTimeMillis()
             _stopping.value = false
+            pendingStop = false
             _state.value = VmState.Starting
         }
 
@@ -306,6 +321,12 @@ class QemuEngine @Inject constructor(
         File(qmpSocketPath).delete()
         File(hostSockPath).delete()
 
+        if (pendingStop) {
+            Log.d(TAG, "Stop requested before spawn, not booting")
+            finishStoppedBeforeSpawn()
+            return
+        }
+
         try {
             val cmd = buildCommand(qemuExe, portForwards, config)
             Log.d(TAG, "Launching QEMU with ${cmd.size} args: $cmd")
@@ -331,6 +352,11 @@ class QemuEngine @Inject constructor(
 
             val proc = withContext(dispatcher) { pb.start() }
             process = proc
+            if (pendingStop) {
+                // stop() ran between the pre-spawn check and the assignment above.
+                _stopping.value = true
+                terminate(proc)
+            }
             _bootStage.value = "Booting kernel..."
 
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -420,11 +446,15 @@ class QemuEngine @Inject constructor(
             lastExitCode = exitCode
             Log.d(TAG, "QEMU exited: $exitCode")
             val priorError = _state.value as? VmState.Error
+            // A user stop that had to escalate to SIGKILL exits nonzero; that is
+            // still a stop. Read before cleanup(), which clears the flag.
+            val wasStopping = _stopping.value
             cleanup()
             // If the socket-timeout branch already set a specific Error, keep it
             // rather than overwriting with the generic signal-exit message.
             _state.value = when {
                 priorError != null -> priorError
+                wasStopping -> VmState.Stopped
                 exitCode == 0 -> VmState.Stopped
                 else -> VmState.Error(formatExitError(exitCode, config.storageAccessEnabled))
             }
@@ -451,14 +481,21 @@ class QemuEngine @Inject constructor(
      * Signal the VM to stop. Destroys the QEMU process; the start() coroutine's
      * proc.waitFor() will fall through and run cleanup() + set the final state.
      * Avoids the historical race where stop() and the start() exit-path both
-     * called cleanup() concurrently and fought over _state.value.
+     * called cleanup() concurrently and fought over _state.value. A stop
+     * arriving before the process is spawned is recorded and honoured at spawn.
      */
     override fun stop() {
+        pendingStop = true
         val proc = process ?: return
         // Signal "shutting down" immediately so the UI reflects the stop while the
         // process tears down (state stays Running until cleanup() runs). Cleared in
         // cleanup() on the →Stopped/Error transition.
         _stopping.value = true
+        terminate(proc)
+    }
+
+    /** SIGTERM [proc], escalating to SIGKILL off the caller's thread. */
+    private fun terminate(proc: Process) {
         // Issue the graceful SIGTERM immediately (non-blocking), then run the
         // graceful-wait → forceful-escalation off the caller's thread. stop() is
         // called from PodroidService on the main thread, so blocking up to ~5s
@@ -767,9 +804,12 @@ class QemuEngine @Inject constructor(
          *
          * So the command line carries only what the app injects itself and needs
          * from the first instant: the loopback-bound VNC and audio pair behind
-         * the in-app viewer, and SSH (guest port 22), which is the way back in
-         * when everything else is broken. Those are three fixed ports the app
-         * controls, all below the ephemeral range.
+         * the in-app viewer, and the app's own SSH forward (tcp 9922 to guest
+         * 22), which is the way back in when everything else is broken. Those
+         * are three fixed ports the app controls, all below the ephemeral range.
+         * Matching SSH by guest port alone is not enough: a user rule such as
+         * tcp:22:22 (a privileged host port) or tcp:2222:22 on a taken port would
+         * then ride the command line and brick the VM the same way.
          *
          * User rules go in through [addPortForward] on the →Running edge, where
          * a rule that cannot bind fails alone and is retried on the next diff.
@@ -777,9 +817,10 @@ class QemuEngine @Inject constructor(
          * a launch argument.
          */
         fun inlineLaunchRules(all: Collection<PortForwardRule>): List<PortForwardRule> =
-            all.filter { it.loopbackOnly || it.guestPort == SSH_GUEST_PORT }
+            all.filter { it.loopbackOnly || it == APP_SSH_RULE }
 
-        private const val SSH_GUEST_PORT = 22
+        /** The SSH forward PodroidService injects when SSH is enabled. */
+        private val APP_SSH_RULE = PortForwardRule(PodroidService.SSH_HOST_PORT, 22, "tcp")
 
         /** Shared deadline for start()'s socket-readiness loop and the boot monitor's connect wait. */
         private const val SOCKET_READY_TIMEOUT_MS = 10_000L
