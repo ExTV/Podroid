@@ -2,9 +2,10 @@
 description="Podroid X11 server (Xvnc + pulseaudio) for in-app viewer"
 
 depend() {
-    # Xvnc binds 127.0.0.1:5900 and pulseaudio 0.0.0.0:4713, both loopback,
-    # neither needs eth0/default-route. Order after networking but don't let a
-    # podroid-network failure (slow NIC, probe timeout) needlessly kill the GUI.
+    # Xvnc binds *:5900 and pulseaudio 0.0.0.0:4713; x11_firewall_up limits
+    # both to lo and the uplink NIC (read from the default route), so order
+    # after networking. Don't `need` it: a podroid-network failure (slow NIC,
+    # probe timeout) must not needlessly kill the GUI.
     need podroid-bootstrap
     after podroid-network
     before podroid-ready
@@ -17,6 +18,41 @@ PA_PORT=4713
 PA_RUNTIME=/run/podroid-pulse
 PA_LOGFILE=/var/log/pulse.log
 XVNC_LOGFILE=/var/log/xvnc.log
+FW_TABLE=podroid_x11
+
+# Xvnc (-SecurityTypes None) and the PulseAudio capture port take no
+# authentication, so only the host path may reach them: lo (the AVF vsock
+# agent connects to 127.0.0.1) and the uplink NIC (SLIRP hostfwd on QEMU/UML
+# arrives there, addressed to the guest IP). Everything else, in particular
+# container bridges and veths, is dropped. The rules live in a table of their
+# own, independent of docker/podman's, replaced wholesale so this is idempotent.
+x11_firewall_up() {
+    if ! command -v nft >/dev/null 2>&1; then
+        ewarn "nft not found: X11 ports $XVNC_PORT/$PA_PORT are not firewalled"
+        return 0
+    fi
+    _uplink=$(ip route show default 2>/dev/null | \
+        awk '{for (i = 1; i < NF; i++) if ($i == "dev") { print $(i + 1); exit }}')
+    if [ -n "$_uplink" ]; then
+        _allow="{ \"lo\", \"$_uplink\" }"
+    else
+        ewarn "no default route: X11 ports reachable from lo only"
+        _allow="\"lo\""
+    fi
+    nft delete table inet "$FW_TABLE" 2>/dev/null
+    if ! nft -f - <<NFT
+table inet $FW_TABLE {
+    chain input {
+        type filter hook input priority -10; policy accept;
+        tcp dport { $XVNC_PORT, $PA_PORT } iifname != $_allow drop
+    }
+}
+NFT
+    then
+        ewarn "could not install the X11 port firewall (nft failed)"
+    fi
+    return 0
+}
 
 start() {
     ebegin "Starting X11 server (Xvnc + pulseaudio)"
@@ -36,9 +72,12 @@ start() {
     mkdir -p "$PA_RUNTIME"
     chmod 755 "$PA_RUNTIME"
 
+    # Install the port filter before either daemon starts listening.
+    x11_firewall_up
+
     # Xvnc: combined X server + RFB. No auth, listens on 5900.
-    # -SecurityTypes None is fine because the listening socket only sees
-    # SLIRP loopback traffic; the host (phone) reaches it via 127.0.0.1.
+    # -SecurityTypes None relies on x11_firewall_up: only lo (AVF vsock agent)
+    # and the uplink NIC (SLIRP hostfwd on QEMU/UML) can reach the port.
     start-stop-daemon --start --background \
         --pidfile /run/xvnc.pid --make-pidfile \
         --stdout "$XVNC_LOGFILE" --stderr "$XVNC_LOGFILE" \
@@ -112,5 +151,8 @@ stop() {
     ebegin "Stopping X11 server"
     start-stop-daemon --stop --pidfile /run/xvnc.pid 2>/dev/null
     start-stop-daemon --stop --pidfile /run/pulseaudio.pid 2>/dev/null
+    if command -v nft >/dev/null 2>&1; then
+        nft delete table inet "$FW_TABLE" 2>/dev/null
+    fi
     eend 0
 }

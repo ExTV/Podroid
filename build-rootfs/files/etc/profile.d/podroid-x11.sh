@@ -16,5 +16,11 @@ export DISPLAY
 # talk to it. Without this, audio clients fail to find any sink and
 # either play through a null device or fall back to noisy alsa dummies
 # (the source of the clicking the user heard).
-export XDG_RUNTIME_DIR=/run/podroid-pulse
+#
+# XDG_RUNTIME_DIR is only pointed at the root-owned pulse dir for root: a
+# non-root user's runtime dir must be its own (tools such as rootless podman
+# write there), so other users keep whatever their session already set.
+if [ "$(id -u 2>/dev/null)" = "0" ]; then
+    export XDG_RUNTIME_DIR=/run/podroid-pulse
+fi
 export PULSE_SERVER=unix:/run/podroid-pulse/native
