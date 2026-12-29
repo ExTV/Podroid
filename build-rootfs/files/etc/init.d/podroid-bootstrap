@@ -110,7 +110,8 @@ start() {
     # without thrashing into OOM.
     if [ -b /dev/zram0 ]; then
         _mem_kb=$(awk '/^MemTotal:/{print $2}' /proc/meminfo)
-        echo lz4 > /sys/block/zram0/comp_algorithm 2>/dev/null
+        echo lz4 > /sys/block/zram0/comp_algorithm \
+            || echo "WARN: zram lz4 unavailable; using $(cat /sys/block/zram0/comp_algorithm 2>/dev/null)" > /dev/console
         # *1536 = KiB→bytes (*1024) × 1.5 ratio; disksize wants bytes.
         echo $((_mem_kb * 1536)) > /sys/block/zram0/disksize 2>/dev/null
         mkswap /dev/zram0 >/dev/null 2>&1 && swapon -p 100 /dev/zram0 2>/dev/null

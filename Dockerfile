@@ -170,7 +170,8 @@ RUN cd linux-${KERNEL_VERSION} \
                   SCSI BLK_DEV_SD VFAT_FS EXFAT_FS \
                   NFSD NFSD_V4 NFS_FS NFS_V4 SUNRPC CONFIGFS_FS \
                   TARGET_CORE TCM_IBLOCK TCM_FILEIO ISCSI_TARGET ISCSI_TCP \
-                  ANDROID_BINDER_IPC ANDROID_BINDERFS PSI; do \
+                  ANDROID_BINDER_IPC ANDROID_BINDERFS PSI \
+                  NET_SCH_TBF ZRAM ZRAM_BACKEND_LZ4 ZRAM_DEF_COMP_LZ4; do \
            grep -q "^CONFIG_${opt}=y\$" .config \
                || { echo "FATAL: CONFIG_${opt} is not =y after merge" >&2; \
                     grep "CONFIG_${opt}" .config >&2; exit 1; }; \
