@@ -94,13 +94,13 @@
           </tr>
           <tr>
             <td>USB passthrough</td>
-            <td>QEMU backend only</td>
-            <td>Passing a physical USB device into the VM works only on the QEMU backend, which streams the open device handle to the emulator over QMP. The AVF backend has no equivalent channel, so USB passthrough is unavailable there. It is also opt-in and adds a USB controller at boot, so it must be enabled while the VM is stopped. Input devices (keyboards, mice, trackpads, touchscreens, including the ones built into a dock) are never passed through, so the phone keeps its input.</td>
+            <td>QEMU, or AVF on Android 17</td>
+            <td>Passing a physical USB device into the VM works on the QEMU backend, and on the AVF backend when Android can hand a device to a VM, which Android 17 can. On older Android versions, and on UML, it is unavailable. It is opt-in and adds a USB controller at boot, so it must be enabled while the VM is stopped. Input devices (keyboards, mice, trackpads, touchscreens, including the ones built into a dock) are never passed through, so the phone keeps its input.</td>
           </tr>
           <tr>
             <td>UML backend</td>
             <td>Experimental; no USB passthrough; not a security sandbox</td>
-            <td>The opt-in UML backend runs the guest kernel as an ordinary Android process (see <a href="backends.html#uml">Backends</a>). USB passthrough needs the QEMU backend. Every guest process, including every container process, is a real Android process, so on Android 12 and later container-heavy workloads can hit the phantom-process limit and have processes killed; the fix is in the troubleshooting section below, and on Android 14 and later the Developer options switch <strong>Disable child process restrictions</strong> also lifts it. The Downloads share works and is restricted to the Downloads folder, but the guest kernel runs with the app's own privileges, so do not run untrusted code in it expecting VM-grade isolation. A clean guest shutdown takes about 15 to 30 seconds. The guest kernel is a different build from the QEMU/AVF one and the network interface is <code>vec0</code> instead of <code>eth0</code>. It has not yet been tested on devices with 16 KB memory pages or on very old Android kernels. If the first-run compatibility test fails (it needs a network connection) or UML later fails, Podroid falls back to the backend Auto would pick; use <strong>Try UML again</strong> in Settings with the VM stopped.</td>
+            <td>The opt-in UML backend runs the guest kernel as an ordinary Android process (see <a href="backends.html#uml">Backends</a>). USB passthrough is not available on it. Every guest process, including every container process, is a real Android process, so on Android 12 and later container-heavy workloads can hit the phantom-process limit and have processes killed; the fix is in the troubleshooting section below, and on Android 14 and later the Developer options switch <strong>Disable child process restrictions</strong> also lifts it. The Downloads share works and is restricted to the Downloads folder, but the guest kernel runs with the app's own privileges, so do not run untrusted code in it expecting VM-grade isolation. A clean guest shutdown takes about 15 to 30 seconds. The guest kernel is a different build from the QEMU/AVF one and the network interface is <code>vec0</code> instead of <code>eth0</code>. It has not yet been tested on devices with 16 KB memory pages or on very old Android kernels. If the first-run compatibility test fails (it needs a network connection) or UML later fails, Podroid falls back to the backend Auto would pick; use <strong>Try UML again</strong> in Settings with the VM stopped.</td>
           </tr>
           <tr>
             <td>Storage</td>
@@ -192,7 +192,10 @@
       <p>The VNC client uses uncompressed Raw encoding (ZRLE is currently disabled), so high resolutions generate large frame payloads. Open the X11 viewer settings and pick a lower resolution preset (720p or 900p are good starting points). If you are on AVF, the latency should be much lower than on QEMU; on QEMU, latency will scale with how busy the TCG threads are.</p>
 
       <h3>apk still reports the old Alpine version after an app update</h3>
-      <p>A guest that existed before v1.2.7 gets the new Alpine 3.24 files, because the system image is replaced on update, but its package database lives in the persistent overlay and still describes the previous release. Nothing is broken by it - the files really are the new ones - though <code>apk version -l "&lt;"</code> lists most of the base system as outdated and <code>apk add</code> may pull an older build of a package than it should. Running <code>apk upgrade</code> in the guest brings the database back in line, at the cost of writing a second copy of the base packages into the overlay. A VM created on v1.2.7 or later is unaffected.</p>
+      <p>A guest created before v1.3.1 gets the new Alpine 3.25 files, because the system image is replaced on update, but its package database lives in the persistent overlay and still describes the previous release. Nothing is broken by it - the files really are the new ones - though <code>apk version -l "&lt;"</code> lists most of the base system as outdated and <code>apk add</code> may pull an older build of a package than it should. Running <code>apk upgrade</code> in the guest brings the database back in line, at the cost of writing a second copy of the base packages into the overlay. A VM created on v1.3.1 or later is unaffected.</p>
+
+      <h3>What changed with Podman 6 (v1.3.1)?</h3>
+      <p>Alpine 3.25 brings Podman 6. Existing containers, volumes and images carry over. Three things behave differently: the old <code>slirp4netns</code> network mode is gone (rootless containers use pasta), <code>podman volume prune</code> now removes only unnamed volumes unless you add <code>--all</code>, and container firewall rules are always nftables. Docker 29.10 also stops treating a registry on <code>localhost</code> as insecure if you set <code>insecure-registries</code> yourself, so list it there too.</p>
 
       <h3>I changed RAM or CPU count and nothing happened</h3>
       <p>RAM and CPU count are passed to QEMU at launch time and cannot be hot-changed. Stop the VM from the main screen, then start it again - the new values will be used. Port-forward rules and SSH toggle changes take effect without a restart.</p>
@@ -201,7 +204,7 @@
         <a class="prev" href="settings.html"><span class="dir">Previous</span>&larr; Terminal &amp; settings</a>
         <a class="next" href="use-cases.html"><span class="dir">Next</span>Use cases &rarr;</a>
       </div>
-      <p class="docfoot">Podroid is free software (GPL). Docs for v1.3.0. Found something inaccurate? <a href="https://github.com/ExTV/Podroid/issues">Open an issue</a>.</p>
+      <p class="docfoot">Podroid is free software (GPL). Docs for v1.3.1. Found something inaccurate? <a href="https://github.com/ExTV/Podroid/issues">Open an issue</a>.</p>
     </main>
   </div>
 

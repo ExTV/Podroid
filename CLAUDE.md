@@ -4,7 +4,7 @@ Guidance for Claude Code (and any AI assistant or new contributor) working in th
 
 ## What Is This
 
-Podroid is an Android app that runs a real **Alpine 3.24** Linux VM on stock Android 8+ (arm64) to provide rootless **Podman / Docker / LXC** containers and an in-app **X11 desktop** - no root, no custom recovery.
+Podroid is an Android app that runs a real **Alpine 3.25** Linux VM on stock Android 8+ (arm64) to provide rootless **Podman / Docker / LXC** containers and an in-app **X11 desktop** - no root, no custom recovery.
 
 - **Interchangeable VM backends** behind one interface (`VmEngine`):
   - **QEMU (TCG)** - software emulation, the default, needs no special permission.
@@ -21,7 +21,7 @@ Podroid is an Android app that runs a real **Alpine 3.24** Linux VM on stock And
 | Version | `versionName` / `versionCode` in `app/build.gradle.kts` |
 | Min / target SDK | 26 (Android 8) / 36 |
 | Architecture | arm64 (`aarch64`) only |
-| Guest | Alpine 3.24 squashfs + persistent ext4 overlay, OpenRC PID 1 |
+| Guest | Alpine 3.25 squashfs + persistent ext4 overlay, OpenRC PID 1 |
 | Kernel | custom Linux, version pinned by `podroidKernelVersion` in `gradle.properties` |
 | QEMU | version pinned by `podroidQemuVersion` in `gradle.properties` |
 | UI | Jetpack Compose + Material 3, single Activity |
@@ -129,7 +129,9 @@ The 9p server itself is AVF-only; the share is on by a user setting on every bac
 
 ### USB passthrough (`engine/usb/UsbPassthroughManager.kt`)
 
-QEMU backend only (`UsbPassthroughManager.backendSupportsPassthrough`: on UML the QMP socket is the guest-less router's, so the manager logs and does nothing there and on AVF). An unprivileged app can't open `/dev/bus/usb`, so it takes the already-open fd from `UsbManager`/`UsbDeviceConnection` and streams it to QEMU over `qmp.sock` as SCM_RIGHTS (`add-fd`), then hot-plugs with `device_add usb-host,hostdevice=/dev/fdset/N`. A code-registered `BroadcastReceiver` (no manifest `device_filter.xml`) is live only while the VM is `Running`. Gated by the `usb_passthrough_enabled` setting, which also makes `buildCommand()` emit `-device qemu-xhci`. Needs a libusb-enabled QEMU build.
+QEMU, and AVF where Android has `VirtualMachine.attachUsbDevice` (seen from Android 17; `AvfReflect.usbApiPresent`). Not UML, whose QMP socket is the guest-less router's. An unprivileged app can't open `/dev/bus/usb`, so the manager takes the already-open `UsbDeviceConnection` and gives it to the engine's `VmEngine.usbHost` (`UsbHost.kt`): `QmpUsbHost` sends the fd over `qmp.sock` as SCM_RIGHTS (`add-fd`) and hot-plugs with `device_add usb-host,hostdevice=/dev/fdset/N`; `AvfUsbHost` calls `attachUsbDevice`, which detaches by vendor and product id. A code-registered `BroadcastReceiver` (no manifest `device_filter.xml`) is live only while the VM is `Running`. Gated by the `usb_passthrough_enabled` setting, which also adds the USB controller at launch (`-device qemu-xhci`, or `setUsbConfig` on AVF, without which virtmgr passes `--no-usb`). QEMU needs a libusb-enabled build.
+
+**Do not enable AVF's `useAutoMemoryBalloon`:** on `onTrimMemory` the framework takes up to half of the guest's RAM, and that callback never gives it back.
 
 ### X11 viewer (`x11/` + `ui/screens/x11/`)
 
@@ -253,6 +255,7 @@ In `QemuEngine.buildCommand()`: `tcg,thread=multi`, larger `tb-size` for ≥2GB 
 - **The vendored Termux fields** (`mTermSession`, `mEmulator`, `mCurrentDecSetFlags`) are read as plain public members, not by reflection; `app/proguard-rules.pro` still keeps those members.
 - **Backup rules must track `filesDir`.** Android backup is on, and `res/xml/backup_rules.xml` + `data_extraction_rules.xml` exclude the VM disk, extracted assets, sockets and runtime files. Add any new large or runtime file under `filesDir` to both.
 - **AVF vsock ports.** A TCP forward's vsock port equals its host port, except host ports 9100 and 9101, which `AvfVport` moves out of the way of the agent's control port and the host bridge.
+- **Podman 6 is nftables only.** netavark 2 has no iptables fallback, so `NFT_FIB_INET` and `NF_CONNTRACK_MARK` must stay on in both the main and the UML kernel, or every bridge container fails to start. `/etc/containers/storage.conf` must not set `runroot`/`graphroot`: Podman 6 applies them to rootless users too.
 - **Desktop ports are firewalled in the guest.** `podroid-x11` installs an nft table that drops traffic to Xvnc and the PulseAudio port unless it arrives on `lo` or the default-route interface, so containers on a bridge cannot reach the unauthenticated desktop.
 - **Persistence is sacred**: DataStore keys and `filesDir` paths survive every release; renames need migration. Updates must install in place (same `applicationId` + signing key, monotonic `versionCode`).
 

@@ -670,7 +670,7 @@
           <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="12" cy="3" r="1.4"/><path d="M12 4.4V21"/><path d="M8.5 10.5 12 7l3.5 3.5"/><rect x="9" y="11" width="6" height="4.5" rx="1"/><path d="M7 16.5h10"/></svg>
         </div>
         <h3>USB device passthrough</h3>
-        <p>Plug a real USB device (Wi-Fi adapter, storage, serial adapter, audio interface) into the running VM straight from Android, with no root and no device-filter XML. Flip the opt-in toggle in Settings, attach the device, grant permission once, and it shows up inside the guest. QEMU backend.</p>
+        <p>Plug a real USB device (Wi-Fi adapter, storage, serial adapter, audio interface) into the running VM straight from Android, with no root and no device-filter XML. Flip the opt-in toggle in Settings, attach the device, grant permission once, and it shows up inside the guest. QEMU backend, or AVF on Android 17.</p>
       </div>
 
       <div class="feature-card">
@@ -840,7 +840,7 @@
 └───────────┼─────────────────────┼─────────────────────┼──────────────┘
             │                     │                     │
             │   ┌─────────────────▼────────────────┐    │
-            │   │      Alpine Linux 3.24 VM        │    │
+            │   │      Alpine Linux 3.25 VM        │    │
             │   │   /sbin/init (busybox)           │    │
             │   │   OpenRC (PID 1)                 │    │
             │   │  ┌──────────┐  ┌──────────────┐  │    │
@@ -1017,7 +1017,7 @@ qmp.sock               →  runtime port-forward control</div>
       <details>
         <summary>Can I plug in a USB device?</summary>
         <div class="faq-answer">
-          Yes, on the QEMU backend. Enable <strong>USB passthrough</strong> in Settings (it adds a USB controller at boot, so set it while the VM is stopped), then attach a device through a USB-C hub or OTG adapter. Android asks for permission once per device, and it then appears inside the guest while Podroid is running. Wi-Fi adapters need firmware installed inside the guest before they will associate, because the guest image ships none. Install the package for your chipset, for example <code>apk add linux-firmware-rtw88</code> for RTL8821AU/8812AU/8814AU dongles or <code>apk add linux-firmware-rtlwifi</code> for RTL8188/8192 ones, then replug the adapter. Works with Wi-Fi adapters, storage, serial adapters, audio interfaces, and more. Not available on the AVF or UML backends, which have no channel to hand the device to the VM.
+          Yes, on the QEMU backend, and on AVF with Android 17. Enable <strong>USB passthrough</strong> in Settings (it adds a USB controller at boot, so set it while the VM is stopped), then attach a device through a USB-C hub or OTG adapter. Android asks for permission once per device, and it then appears inside the guest while Podroid is running. Wi-Fi adapters need firmware installed inside the guest before they will associate, because the guest image ships none. Install the package for your chipset, for example <code>apk add linux-firmware-rtw88</code> for RTL8821AU/8812AU/8814AU dongles or <code>apk add linux-firmware-rtlwifi</code> for RTL8188/8192 ones, then replug the adapter. Works with Wi-Fi adapters, storage, serial adapters, audio interfaces, and more. Not available on the UML backend, or on AVF with older Android versions.
         </div>
       </details>
 

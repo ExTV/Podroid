@@ -110,7 +110,7 @@
 
       <h3>What is different on UML</h3>
       <ul>
-        <li><strong>No USB passthrough.</strong> USB devices need the QEMU backend.</li>
+        <li><strong>No USB passthrough.</strong> USB devices need the QEMU backend, or AVF on Android 17.</li>
         <li><strong>Every guest process is an Android process.</strong> This includes every container process. On Android 12 and later the system limits how many child processes background apps may have (the phantom-process limit), so container-heavy workloads can have processes killed. See <a href="limitations.html">Limitations &amp; troubleshooting</a> for how to lift the limit; on Android 14 and later, the Developer options switch <strong>Disable child process restrictions</strong> does the same.</li>
         <li><strong>Not a security sandbox.</strong> The Downloads folder share works on UML and is restricted to the Downloads folder, but the guest kernel runs with the app's own privileges. Do not run untrusted code in it expecting VM-grade isolation.</li>
         <li><strong>Slower shutdown.</strong> A clean guest shutdown takes about 15 to 30 seconds, longer than on QEMU.</li>
@@ -179,7 +179,7 @@
           <tr>
             <td>USB device passthrough</td>
             <td>Supported (opt-in; adds a USB controller at boot)</td>
-            <td>Not available - there is no QMP channel to stream device handles to the VM</td>
+            <td>Supported on Android 17 (opt-in, same switch); older versions have no way to hand a device to the VM</td>
           </tr>
           <tr>
             <td>Verbose logging toggle</td>
@@ -198,7 +198,7 @@
         <a class="prev" href="performance.html"><span class="dir">Previous</span>&larr; Performance</a>
         <a class="next" href="networking.html"><span class="dir">Next</span>Networking &amp; ports &rarr;</a>
       </div>
-      <p class="docfoot">Podroid is free software (GPL). Docs for v1.3.0. Found something inaccurate? <a href="https://github.com/ExTV/Podroid/issues">Open an issue</a>.</p>
+      <p class="docfoot">Podroid is free software (GPL). Docs for v1.3.1. Found something inaccurate? <a href="https://github.com/ExTV/Podroid/issues">Open an issue</a>.</p>
     </main>
   </div>
 
