@@ -131,6 +131,9 @@ class QemuEngine @Inject constructor(
 
     override val qmpClient: QmpClient? by lazy { QmpClient(qmpSocketPath) }
 
+    override val usbHost: com.excp.podroid.engine.usb.UsbHost?
+        get() = qmpClient?.let { com.excp.podroid.engine.usb.QmpUsbHost(it) }
+
     private var ioScope: CoroutineScope? = null
 
     /**

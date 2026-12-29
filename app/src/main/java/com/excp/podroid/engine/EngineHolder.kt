@@ -503,6 +503,7 @@ class EngineHolder @Inject constructor(
     override val terminalSession: TerminalSession? get() = current.terminalSession
     override val backendId: String get() = current.backendId
     override val qmpClient: QmpClient? get() = current.qmpClient
+    override val usbHost: com.excp.podroid.engine.usb.UsbHost? get() = current.usbHost
     override var sessionClientDelegate: TerminalSessionClient?
         get() = current.sessionClientDelegate
         set(v) { current.sessionClientDelegate = v }

@@ -69,6 +69,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.excp.podroid.BuildConfig
 import com.excp.podroid.R
+import com.excp.podroid.engine.usb.UsbPassthroughManager
 import com.excp.podroid.data.repository.MAX_PORT_FORWARD_RULES
 import com.excp.podroid.data.repository.PortForwardRepository
 import com.excp.podroid.data.repository.PortForwardRule
@@ -153,7 +154,7 @@ fun SettingsScreen(
     // the USB row without a re-navigation. A `remember { }` with no key used
     // to cache these forever, including a pre-first-pick QEMU seed (#66).
     val activeBackendId by viewModel.activeBackendIdFlow.collectAsStateWithLifecycle()
-    val isUsbPassthroughAvailable = activeBackendId == "qemu"
+    val isUsbPassthroughAvailable = UsbPassthroughManager.backendSupportsPassthrough(activeBackendId)
     val backendFallback by viewModel.backendFallback.collectAsStateWithLifecycle()
     val avfUsable by viewModel.avfUsable.collectAsStateWithLifecycle()
     val avfCpuCap by viewModel.avfCpuCap.collectAsStateWithLifecycle()
@@ -1011,9 +1012,8 @@ private fun DownloadsSharingRow(
 /**
  * Mirrors [DownloadsSharingRow] for USB device passthrough. Permission is asked
  * per-device at attach time (no upfront system grant), so this is just an opt-in
- * switch. Adds a USB controller to the QEMU launch line, so it's only editable
- * while the VM is stopped. Disabled on AVF: that backend has no QMP channel and
- * cannot pass a device through.
+ * switch. Adds a USB controller at launch, so it's only editable while the VM is
+ * stopped. Disabled where the backend or the Android version cannot do it.
  */
 @Composable
 private fun UsbPassthroughRow(

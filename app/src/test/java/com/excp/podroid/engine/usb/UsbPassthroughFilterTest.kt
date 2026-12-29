@@ -1,6 +1,7 @@
 package com.excp.podroid.engine.usb
 
 import android.hardware.usb.UsbConstants
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -40,9 +41,11 @@ class UsbPassthroughFilterTest {
     }
 
     @Test
-    fun `passthrough is armed only on the qemu backend`() {
-        assertTrue(UsbPassthroughManager.backendSupportsPassthrough("qemu"))
-        assertFalse(UsbPassthroughManager.backendSupportsPassthrough("uml"))
-        assertFalse(UsbPassthroughManager.backendSupportsPassthrough("avf"))
+    fun `passthrough needs qemu, or avf on an Android that supports it`() {
+        for (api in listOf(true, false)) {
+            assertTrue(UsbPassthroughManager.backendSupportsPassthrough("qemu", api))
+            assertFalse(UsbPassthroughManager.backendSupportsPassthrough("uml", api))
+            assertEquals(api, UsbPassthroughManager.backendSupportsPassthrough("avf", api))
+        }
     }
 }

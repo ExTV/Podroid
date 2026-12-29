@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.excp.podroid.data.repository.SettingsRepository
 import com.excp.podroid.engine.VmEngine
+import com.excp.podroid.engine.usb.UsbPassthroughManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,13 +22,11 @@ class SetupViewModel @Inject constructor(
     val setupComplete: StateFlow<Boolean> = _setupComplete.asStateFlow()
 
     /**
-     * USB passthrough is QEMU-only (it rides the QMP control socket the AVF
-     * backend lacks). Reading backendId here is cheap and side-effect-free.
      * During first-run the engine pick may still be settling on its QEMU seed,
-     * so on an AVF device this can briefly read available; the choice is inert
-     * on AVF anyway (no QMP, no qemu-xhci) and Settings shows the correct gate.
+     * so on a phone whose AVF has no USB support this can briefly read
+     * available; the choice is inert there and Settings shows the correct gate.
      */
-    fun usbPassthroughAvailable(): Boolean = engine.backendId == "qemu"
+    fun usbPassthroughAvailable(): Boolean = UsbPassthroughManager.backendSupportsPassthrough(engine.backendId)
 
     /**
      * Persists all setup choices in a single DataStore transaction so a process

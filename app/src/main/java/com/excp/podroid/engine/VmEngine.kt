@@ -56,6 +56,9 @@ interface VmEngine {
     /** QEMU-specific. Null on backends that don't use QMP (e.g. AVF). */
     val qmpClient: QmpClient?
 
+    /** Hands USB devices to the running guest; null where this backend cannot. */
+    val usbHost: com.excp.podroid.engine.usb.UsbHost? get() = null
+
     /**
      * Open a guest -> Android host-bridge connection for the current session, or
      * null if this backend/build can't (default). Called repeatedly by

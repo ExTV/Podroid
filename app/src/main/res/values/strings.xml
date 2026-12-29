@@ -375,10 +375,10 @@
     <string name="enable_usb_passthrough">Enable USB passthrough</string>
     <string name="usb_devices_section">Devices</string>
     <string name="usb_passthrough_available">Each device asks for permission when you plug it in. Keyboards, mice, trackpads and touchscreens stay with the phone. Adds a USB controller to the VM, which costs a little emulation overhead, so leave it off if you do not need it. You can change this later in Settings.</string>
-    <string name="usb_passthrough_unavailable">Not available on this backend: USB passthrough needs QEMU control socket, which the AVF backend does not provide. You can change this later in Settings.</string>
+    <string name="usb_passthrough_unavailable">Not available here: on the AVF backend, USB passthrough needs a newer Android version. The QEMU backend supports it. You can change this later in Settings.</string>
     <string name="usb_passthrough_settings_label">USB passthrough</string>
     <string name="usb_passthrough_settings_description_available">Hot-plugs external USB devices (Wi-Fi, storage, serial, etc.) into the VM. Each device asks for permission when attached; keyboards, mice and other input devices stay with the phone. Adds a USB controller at boot, so restart the VM to apply.</string>
-    <string name="usb_passthrough_settings_description_unavailable">Not available on the %1$s backend: USB passthrough rides QEMU\'s QMP control socket, which the AVF backend doesn\'t provide.</string>
+    <string name="usb_passthrough_settings_description_unavailable">Not available on the %1$s backend with this Android version. The QEMU backend supports USB passthrough.</string>
     <string name="server_mode">Server mode</string>
     <string name="server_mode_desc">Keeps the VM running with the screen blacked out to save power. The app stays in the foreground so the VM is never stopped. To exit, press and hold anywhere for 3 seconds.</string>
     <string name="server_mode_enable">Enable server mode</string>
@@ -393,7 +393,7 @@
     <string name="avf_net_workaround_failed">A compatibility step needed for AVF networking failed on this device. Linux may start without network access. If so, switch the backend to QEMU.</string>
     <string name="backend_uml_experimental">UML (experimental)</string>
     <string name="backend_uml_avf_better_note">This device supports AVF, which is hardware accelerated and faster than UML.</string>
-    <string name="usb_not_available_on_uml">Not available on the UML backend: USB passthrough needs the QEMU backend.</string>
+    <string name="usb_not_available_on_uml">Not available on the UML backend. QEMU supports it, and so does AVF on newer Android versions.</string>
     <string name="uml_try_again">Try UML again</string>
     <string name="uml_retry_vm_active">Stop the VM first, then try UML again.</string>
     <string name="uml_status_label">UML (user-mode)</string>

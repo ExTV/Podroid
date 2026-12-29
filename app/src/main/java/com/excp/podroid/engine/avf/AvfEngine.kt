@@ -115,6 +115,9 @@ class AvfEngine @Inject constructor(
     /** AVF has no QMP socket; port forwards ride vsock forwarders and VsockControlChannel instead. */
     override val qmpClient: QmpClient? = null
 
+    override val usbHost: com.excp.podroid.engine.usb.UsbHost?
+        get() = if (AvfReflect.usbApiPresent()) com.excp.podroid.engine.usb.AvfUsbHost { vmHandle } else null
+
     private val proxySessionClient = ProxySessionClient(TAG)
 
     override var sessionClientDelegate: TerminalSessionClient?
@@ -1195,6 +1198,11 @@ class AvfEngine @Inject constructor(
             AvfReflect.GpuConfigOutcome.FAILED ->
                 Log.w(TAG, "avf: headless GPU declaration FAILED (API present, call threw); " +
                     "virtmgr may pick crosvm_minimal, guest networking may not come up")
+        }
+        // Without this virtmgr passes --no-usb and attachUsbDevice has no controller.
+        if (config.usbPassthroughEnabled && AvfReflect.usbApiPresent()) {
+            runCatching { AvfReflect.enableUsbController(cb) }
+                .onFailure { Log.w(TAG, "avf: USB controller could not be enabled; passthrough will not work", it) }
         }
         val customCfg = AvfReflect.build(cb)
 

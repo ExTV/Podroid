@@ -455,6 +455,33 @@ object AvfReflect {
         return outcome
     }
 
+    private val USB by lazy { runCatching { Class.forName("$PKG.VirtualMachineCustomImageConfig\$UsbConfig") }.getOrNull() }
+
+    private val usbApi by lazy {
+        runCatching {
+            Class.forName("$PKG.VirtualMachine")
+                .getDeclaredMethod("attachUsbDevice", android.hardware.usb.UsbDeviceConnection::class.java)
+            CUSTOM_B.getDeclaredMethod("setUsbConfig", USB!!)
+        }.isSuccess
+    }
+
+    /** Whether this Android release can hot-plug USB devices into a VM (seen from Android 17). */
+    fun usbApiPresent(): Boolean = usbApi
+
+    fun enableUsbController(b: Any) {
+        val cls = USB ?: error("no UsbConfig")
+        val cfg = cls.getDeclaredConstructor(Boolean::class.javaPrimitiveType!!).apply { isAccessible = true }.newInstance(true)
+        invokeDecl(b, "setUsbConfig", cls to cfg)
+    }
+
+    fun attachUsbDevice(vm: Any, connection: android.hardware.usb.UsbDeviceConnection) {
+        invokeDecl(vm, "attachUsbDevice", android.hardware.usb.UsbDeviceConnection::class.java to connection)
+    }
+
+    fun detachUsbDevice(vm: Any, device: android.hardware.usb.UsbDevice) {
+        invokeDecl(vm, "detachUsbDevice", android.hardware.usb.UsbDevice::class.java to device)
+    }
+
     /**
      * Builds a Proxy of `android.system.virtualmachine.VirtualMachineCallback`.
      * The Java interface can't be implemented directly because it's @SystemApi

@@ -2,15 +2,13 @@
  * Podroid - Rootless Podman for Android
  * Copyright (C) 2024-2026 Podroid contributors
  *
- * USB device passthrough into the QEMU guest.
+ * USB device passthrough into the guest.
  *
- * An unprivileged Android app cannot reach the /dev/bus/usb device nodes
- * directly, so QEMU's usb-host backend can never open one itself. Instead this
- * manager goes through the only channel Android offers: UsbManager hands back an
- * already-open file descriptor (UsbDeviceConnection.getFileDescriptor()), and
- * that fd is streamed to QEMU over the QMP control socket as SCM_RIGHTS
- * ancillary data (`add-fd`). QEMU then hot-plugs it with
- * `device_add usb-host,hostdevice=/dev/fdset/<id>`.
+ * An unprivileged Android app cannot open the /dev/bus/usb device nodes, so no
+ * backend can either. This manager goes through the only channel Android
+ * offers: UsbManager hands back an already-open device (UsbDeviceConnection),
+ * and the active engine's [UsbHost] passes it on: over QMP on QEMU, through
+ * VirtualMachine.attachUsbDevice on AVF.
  *
  * Everything happens at runtime while the VM is up — there is no manifest
  * <receiver> with a device_filter.xml. The BroadcastReceiver is registered in
@@ -29,11 +27,11 @@ import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbDeviceConnection
 import android.hardware.usb.UsbManager
 import android.os.Build
-import android.os.ParcelFileDescriptor
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.excp.podroid.engine.VmEngine
 import com.excp.podroid.engine.VmState
+import com.excp.podroid.engine.avf.AvfReflect
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -43,7 +41,6 @@ import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
@@ -55,8 +52,7 @@ class UsbPassthroughManager @Inject constructor(
     /** A device currently handed over to the guest. */
     private data class Entry(
         val connection: UsbDeviceConnection,
-        val fdSetId: Int,
-        val qemuId: String,
+        val attachment: UsbHost.Attachment,
     )
 
     private val usbManager = context.getSystemService(Context.USB_SERVICE) as UsbManager
@@ -95,17 +91,10 @@ class UsbPassthroughManager @Inject constructor(
      */
     fun start() {
         if (started) return
-        // QEMU only. UML has a QMP socket too, but it belongs to the guest-less
-        // SLIRP router, so a usb-host device_add there would fail silently; AVF
-        // has no QMP at all. Don't arm the receiver or pop a permission dialog
-        // that would lead nowhere; Settings explains the setting is unavailable.
-        val backend = engine.backendId
-        if (!backendSupportsPassthrough(backend)) {
-            Log.i(TAG, "USB passthrough not armed: not available on the $backend backend")
-            return
-        }
-        if (engine.qmpClient == null) {
-            Log.i(TAG, "USB passthrough not armed: active backend has no QMP channel")
+        // Don't arm the receiver or pop a permission dialog that would lead
+        // nowhere; Settings explains where the setting is unavailable.
+        if (engine.usbHost == null) {
+            Log.i(TAG, "USB passthrough not armed: not available on the ${engine.backendId} backend here")
             return
         }
         started = true
@@ -121,15 +110,15 @@ class UsbPassthroughManager @Inject constructor(
 
     /**
      * Stop watching and release every device. Called when the VM leaves the
-     * Running state. The QEMU process is being torn down anyway, so the guest
-     * side needs no device_del — just unwind the Android-side handles.
+     * Running state. The VM is being torn down anyway, so the guest
+     * side needs no detach — just unwind the Android-side handles.
      */
     fun stop() {
         if (!started) return
         started = false
         runCatching { context.unregisterReceiver(receiver) }
         // Cancel in-flight attach/detach BEFORE snapshotting `active`. An attach
-        // parked on a QMP round-trip unwinds at its suspension point; combined with
+        // parked on a round-trip to the VM unwinds at its suspension point; combined with
         // the `started` re-check in attach(), this stops a near-complete attach from
         // resurrecting an entry after we clear the map (which would leak its fd and
         // block re-passthrough of that device). Keep the scope itself alive: a later
@@ -173,55 +162,28 @@ class UsbPassthroughManager @Inject constructor(
             if (!started || engine.state.value !is VmState.Running) return
             if (active.containsKey(device.deviceName)) return
 
-            if (!backendSupportsPassthrough(engine.backendId)) return
-            val qmp = engine.qmpClient
-            if (qmp == null) {
-                Log.w(TAG, "No QMP client — USB passthrough needs the QEMU backend")
-                return
-            }
+            val host = engine.usbHost ?: return
             val connection = usbManager.openDevice(device)
             if (connection == null) {
                 Log.w(TAG, "openDevice() failed for ${device.deviceName}")
                 return
             }
-
-            // fromFd() dups the UsbDeviceConnection fd into one we own. add-fd
-            // sends it to QEMU over SCM_RIGHTS, which installs an independent fd
-            // in QEMU's table referring to the same open file; that fd lives in a
-            // process-wide fdset that outlives this monitor socket. So once addFd
-            // returns, QEMU has its own copy and we close this local dup. The
-            // UsbDeviceConnection itself stays open in `active` until detach().
-            val pfd = ParcelFileDescriptor.fromFd(connection.fileDescriptor)
             // Every exit that does not hand the connection to `active` closes it
             // in finally, including a cancellation from stop() mid round-trip.
             var kept = false
             try {
-                val fdSetId = qmp.addFd(pfd.fileDescriptor).getOrElse { e ->
-                    Log.w(TAG, "add-fd failed for ${device.deviceName}", e)
+                val attachment = host.attach(device, connection).getOrElse { e ->
+                    Log.w(TAG, "attaching ${device.deviceName} failed", e)
                     return
                 }
-                val qemuId = "podroid_usb_${device.deviceId}"
-                val args = JSONObject()
-                    .put("driver", "usb-host")
-                    .put("id", qemuId)
-                    .put("hostdevice", "/dev/fdset/$fdSetId")
-                qmp.deviceAdd(args).onFailure { e ->
-                    Log.w(TAG, "device_add usb-host failed for ${device.deviceName}", e)
-                    qmp.removeFd(fdSetId)
-                    return
-                }
-                if (!started) {
-                    // stop() ran while this attach was finishing its QMP round-trip.
-                    // The VM is being torn down, so the guest side needs no device_del
-                    // (same rationale as stop()); just release the Android handle and
-                    // don't resurrect an entry stop() already cleared.
-                    return
-                }
-                active[device.deviceName] = Entry(connection, fdSetId, qemuId)
+                // stop() ran while this attach was finishing. The VM is being torn
+                // down, so the guest side needs no detach; just don't resurrect an
+                // entry stop() already cleared.
+                if (!started) return
+                active[device.deviceName] = Entry(connection, attachment)
                 kept = true
-                Log.i(TAG, "Passed USB device ${device.deviceName} -> guest ($qemuId)")
+                Log.i(TAG, "Passed USB device ${device.deviceName} -> guest")
             } finally {
-                runCatching { pfd.close() }
                 if (!kept) runCatching { connection.close() }
             }
         }
@@ -230,12 +192,7 @@ class UsbPassthroughManager @Inject constructor(
     private suspend fun detach(deviceName: String) {
         mutex.withLock {
             val entry = active.remove(deviceName) ?: return
-            engine.qmpClient?.let { qmp ->
-                qmp.deviceDel(entry.qemuId)
-                    .onFailure { Log.w(TAG, "device_del failed for $deviceName (${entry.qemuId})", it) }
-                qmp.removeFd(entry.fdSetId)
-                    .onFailure { Log.w(TAG, "remove-fd failed for fdset ${entry.fdSetId}", it) }
-            }
+            entry.attachment.detach()
             runCatching { entry.connection.close() }
             Log.i(TAG, "Released USB device $deviceName from guest")
         }
@@ -253,11 +210,17 @@ class UsbPassthroughManager @Inject constructor(
         private const val TAG = "UsbPassthrough"
         private const val ACTION_USB_PERMISSION = "com.excp.podroid.action.USB_PERMISSION"
 
-        /** USB passthrough needs QEMU's own QMP (`add-fd` + `device_add usb-host`). */
-        fun backendSupportsPassthrough(backendId: String): Boolean = backendId == "qemu"
+        /**
+         * QEMU always can, AVF where Android has the API ([avfUsbApi]). UML
+         * cannot: its QMP socket belongs to the guest-less network router.
+         */
+        fun backendSupportsPassthrough(
+            backendId: String,
+            avfUsbApi: Boolean = AvfReflect.usbApiPresent(),
+        ): Boolean = backendId == "qemu" || (backendId == "avf" && avfUsbApi)
 
         /**
-         * Whether a device may be handed to the guest. usb-host takes the whole
+         * Whether a device may be handed to the guest. Passthrough takes the whole
          * device, so anything exposing a HID interface (keyboard, mouse,
          * trackpad, touchscreen, often bundled in a dock alongside other
          * functions) is kept with Android: passing it through would leave the
