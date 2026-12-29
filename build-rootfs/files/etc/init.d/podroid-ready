@@ -29,7 +29,9 @@ start() {
     # the Android side. Detached, low priority, silent: it can never delay or
     # fail the boot, and a backend without discard support just ignores it.
     # /mnt/persist is the mount init-podroid moved into the new root.
-    ( nice fstrim /mnt/persist > /dev/null 2>&1 < /dev/null & )
+    # Repeated daily, because a VM used as a server may not reboot for weeks; the
+    # loop ends at the first failure (no discard support).
+    ( while nice fstrim /mnt/persist; do sleep 86400; done > /dev/null 2>&1 < /dev/null & )
     return 0
 }
 
