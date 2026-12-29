@@ -43,6 +43,11 @@ start() {
     [ -c /dev/ptmx ] || mknod /dev/ptmx c 5 2 2>/dev/null
     chmod 0666 /dev/ptmx /dev/pts/ptmx 2>/dev/null
 
+    # /tmp is on the persistent overlay, but this is rootless Podman's run state:
+    # left over from the previous boot, it makes every podman command refuse to
+    # run. No trailing slash, so a symlink is removed and never followed.
+    rm -rf /tmp/storage-run-*
+
     # Hostname (Alpine's hostname service is disabled in our runlevel)
     [ -r /etc/hostname ] && hostname -F /etc/hostname 2>/dev/null
 
