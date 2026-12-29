@@ -10,8 +10,10 @@
  *
  * Terminal wiring: ConsoleFanout bridges AVF console streams to a filesystem
  * unix socket; libpodroid-bridge connects to that socket and splices PTY ↔
- * socket, same as the QEMU path. The ctrl socket is a dummy path (never bound)
- * — bridge tolerates the connect failure gracefully (no resize on AVF, MVP).
+ * socket, same as the QEMU path. There is no ctrl socket: the bridge reports
+ * resizes through the session's onResize hook, and the engine sends them to
+ * the guest over VsockControlChannel, which also carries port-forward ADD and
+ * REMOVE commands for the vsock forwarders.
  */
 package com.excp.podroid.engine.avf
 
@@ -110,7 +112,7 @@ class AvfEngine @Inject constructor(
 
     override val backendId: String = "avf"
 
-    /** AVF has no QMP socket; port forwarding is deferred to a future milestone. */
+    /** AVF has no QMP socket; port forwards ride vsock forwarders and VsockControlChannel instead. */
     override val qmpClient: QmpClient? = null
 
     private val proxySessionClient = ProxySessionClient(TAG)
@@ -145,6 +147,12 @@ class AvfEngine @Inject constructor(
      * user-initiated stop and never downgrades a clean Stopped to Error.
      */
     @Volatile private var stopRequested = false
+    /**
+     * Whether this VM lifetime got past the pre-run() stop guard. Set and read
+     * under the engine monitor so stop() can tell a never-run VM (left to the
+     * launch guard, which ends it Stopped) from one the framework must stop.
+     */
+    @Volatile private var runInvoked = false
     /** Runs cleanup() exactly once per VM lifetime (every terminal path routes through it). */
     private val cleanedUp = AtomicBoolean(true)
     /** Guards the StringBuilder mutated on the fanout pump thread vs cleared in start(). */
@@ -246,7 +254,8 @@ class AvfEngine @Inject constructor(
     private fun bringUpControlChannel() {
         if (control != null) return
         val vm = vmHandle ?: return
-        val ctl = VsockControlChannel(vm, scope)
+        val generation = vmGeneration
+        val ctl = VsockControlChannel(vm, scope) { vports -> onGuestAddsDropped(generation, vports) }
         // Assign `control` BEFORE replaying initialRules so each replayed
         // addPortForward sees a non-null channel and its ADD lands (the channel
         // buffers commands internally until the guest agent connects). A
@@ -308,7 +317,13 @@ class AvfEngine @Inject constructor(
                     for ((vport, rule) in toFlush) {
                         pendingGuestAdds.remove(vport)
                         if (!forwarders.containsKey(vport)) continue
-                        ctl.addForward(vport, rule.protocol, "127.0.0.1", rule.guestPort)
+                        if (!ctl.addForward(vport, rule.protocol, "127.0.0.1", rule.guestPort)) {
+                            // Dropped (channel closed or queue full): unbind the host
+                            // listener rather than leave it with no guest side.
+                            Log.w(TAG, "guest ADD for ${rule.hostPort}/${rule.protocol} (vsock:$vport) dropped; " +
+                                "host listener removed")
+                            forwarders.remove(vport)?.let { fw -> runCatching { fw.close() } }
+                        }
                     }
                 }
             }
@@ -326,6 +341,10 @@ class AvfEngine @Inject constructor(
             lastConfig = config
             synchronized(lastPortForwards) { lastPortForwards.clear(); lastPortForwards.addAll(portForwards) }
             _stopping.value = false
+            // Cleared once per user start, not per attempt: a Stop that lands
+            // after this point (before or between attempts) must stay recorded
+            // so launchAttempt and the adaptive relaunch honour it.
+            stopRequested = false
             _state.value = VmState.Starting
         }
         launchAttempt(portForwards, config, bootMsg = "Initializing AVF...")
@@ -334,19 +353,31 @@ class AvfEngine @Inject constructor(
     /**
      * One VM boot attempt. Split out of start() so the adaptive vCPU fallback
      * (relaunchWithFewerCpus) can re-enter it after an early-boot reset while the
-     * state stays Starting. Assumes _state is already Starting.
+     * state stays Starting. Assumes _state is already Starting. With
+     * [preserveConsole] (an adaptive relaunch) console.log is appended to, not
+     * truncated, so the failed attempt's early-boot reset capture survives.
      */
     private suspend fun launchAttempt(
         portForwards: List<PortForwardRule>,
         config: VmConfig,
         bootMsg: String,
+        preserveConsole: Boolean = false,
     ) {
         // New VM lifetime: bump the generation so any in-flight callback from a
-        // prior VM is ignored, clear the user-stop flag, and arm cleanup() to run
-        // once on this run's first terminal transition.
+        // prior VM is ignored and arm cleanup() to run once on this run's first
+        // terminal transition. stopRequested is NOT cleared here (start() does),
+        // so a Stop that already landed is honoured below instead of forgotten.
         val generation = ++vmGeneration
-        stopRequested = false
+        runInvoked = false
         cleanedUp.set(false)
+        if (stopRequested) {
+            Log.i(TAG, "AVF launch skipped: stop requested before the attempt began")
+            // Ends a still-Starting state as Stopped; cleanup() then re-arms the
+            // once-per-lifetime guard even if stop() already made the state terminal.
+            onVmTerminal(generation, VmState.Stopped)
+            cleanup()
+            return
+        }
         // Reset console capture from any prior run before we start emitting.
         // Guarded against the prior run's fanout pump still appending (a fast
         // Stop → Start can leave the old vm→bridge pump alive a moment).
@@ -389,7 +420,7 @@ class AvfEngine @Inject constructor(
                 Log.w(TAG, "explicit vCPU hook unavailable at install time; " +
                     "relaunching on the nr_cpus fallback path")
                 cleanup()
-                launchAttempt(portForwards, config, bootMsg)
+                launchAttempt(portForwards, config, bootMsg, preserveConsole)
                 return
             }
 
@@ -451,11 +482,20 @@ class AvfEngine @Inject constructor(
             // The diagnostic exporter cats this path; on AVF it was previously
             // always empty, masking kernel panics like issue #29's reason=5
             // reboot on Pixel 8a. Tee inside ConsoleFanout's vm→bridge pump.
+            // An adaptive relaunch appends behind a marker instead, keeping the
+            // reset capture of the attempt that failed (the reason the earlycon
+            // and ignore_loglevel cmdline flags exist). Boot detection is fed
+            // from the live stream by the fresh detector, never from this file.
             val logFile = File(context.filesDir, "console.log")
-            runCatching { logFile.delete() }
-            val log = runCatching { java.io.FileOutputStream(logFile, false) }
+            if (!preserveConsole) runCatching { logFile.delete() }
+            val log = runCatching { java.io.FileOutputStream(logFile, preserveConsole) }
                 .onFailure { Log.w(TAG, "console.log open failed (continuing without capture)", it) }
                 .getOrNull()
+            if (preserveConsole && log != null) {
+                runCatching {
+                    log.write("\n--- podroid: relaunching with $attemptedCpus vCPU(s) ---\n".toByteArray())
+                }.onFailure { Log.w(TAG, "console.log relaunch marker write failed", it) }
+            }
             logOut = log
 
             // Fan out: VM ↔ filesystem socket. The bridge subprocess connects to
@@ -503,19 +543,32 @@ class AvfEngine @Inject constructor(
             fo.start()
 
             // Final stop-vs-start interleave guard: a user Stop landing during
-            // config build / VM create set stopRequested (and took the
-            // null-handle terminal path). Don't run() a VM the user already
-            // asked to stop — clean up and bail before it boots headless.
-            if (stopRequested || cleanedUp.get()) {
+            // config build / VM create set stopRequested. Don't run() a VM the
+            // user already asked to stop: finish through the terminal funnel so
+            // the state ends Stopped and cleanup() runs. cleanup() alone never
+            // touches _state, and a Stop that landed after vmHandle was set took
+            // the live-VM path (no onVmTerminal), so it would strand in Starting.
+            // Checked and claimed under the engine monitor: stop() reads runInvoked
+            // under the same monitor, so either this guard sees its stopRequested
+            // or stop() sees runInvoked and asks the framework to stop the VM.
+            val aborted = synchronized(this) {
+                if (stopRequested || cleanedUp.get()) {
+                    true
+                } else {
+                    runInvoked = true
+                    false
+                }
+            }
+            if (aborted) {
                 Log.i(TAG, "AVF launch aborted before run() — stop requested mid-start")
-                cleanup()
+                onVmTerminal(generation, VmState.Stopped)
                 return
             }
 
             AvfReflect.run(vm)
             val status = runCatching { AvfReflect.getStatus(vm) }.getOrDefault(-1)
             Log.i(TAG, "vm.run() returned — VM booting (status=$status)")
-            spawnBridge()
+            spawnBridge(generation)
 
             // Boot-timeout fallback (mirrors QemuEngine): the engine leaves
             // Starting only via the detector's "Ready!" or a VM callback. If a
@@ -601,7 +654,7 @@ class AvfEngine @Inject constructor(
                 return@launch
             }
             val plural = if (next == 1) "" else "s"
-            launchAttempt(forwards, config, bootMsg = "Retrying with $next core$plural...")
+            launchAttempt(forwards, config, bootMsg = "Retrying with $next core$plural...", preserveConsole = true)
         }
         return true
     }
@@ -612,9 +665,16 @@ class AvfEngine @Inject constructor(
      * bridge spawn, the VM's console output is never drained and BootStageDetector
      * never sees "Ready!". This matches QemuEngine's autoStartBridge pattern but
      * with inverse timing (QEMU spawns AFTER ready; AVF spawns BEFORE ready).
+     * The post is tied to [generation]: if this VM already died and cleanup()
+     * ran before it executes, a session installed now would belong to a dead VM
+     * and make the next start's spawnBridge skip spawning.
      */
-    private fun spawnBridge() {
+    private fun spawnBridge(generation: Long) {
         android.os.Handler(android.os.Looper.getMainLooper()).post {
+            if (generation != vmGeneration || cleanedUp.get()) {
+                Log.d(TAG, "bridge spawn skipped: VM generation $generation already torn down")
+                return@post
+            }
             if (terminalSession != null) return@post
             val bridgeExe = TerminalBridge.executable(context)
             if (!bridgeExe.exists()) {
@@ -657,22 +717,33 @@ class AvfEngine @Inject constructor(
             // we kill the VM. Bounded so a hung guest can't block the stop.
             runCatching { control?.syncAndWait(SYNC_TIMEOUT_MS) }
             if (generation != vmGeneration || cleanedUp.get()) return@launch
+            // A VM that never reached run() is not running, so the framework would
+            // reject stop() and this path would end in Error. stopRequested is
+            // already set, so the launch guard before run() ends it Stopped.
+            if (!synchronized(this@AvfEngine) { runInvoked }) {
+                Log.i(TAG, "AVF stop: VM not yet run; launch guard finishes it as Stopped")
+                return@launch
+            }
             // Surface (don't swallow) a framework stop() failure: if rejected the
             // VM is still alive, and we must NOT null the handle.
             val requested = runCatching { AvfReflect.stop(vm) }
                 .onFailure { Log.w(TAG, "AVF stop() request failed; VM may still be running", it) }
                 .isSuccess
             if (!requested) {
-                // The framework rejected stop(): the VM is still live. Forcing
-                // Stopped + cleanup() here would null vmHandle, stranding an
-                // unkillable crosvm (see AvfReflect.stop contract). Surface an
-                // error and KEEP the handle so a later real callback, or a retry,
-                // can still reach the VM. Don't run the watchdog on this path.
-                if (generation == vmGeneration && !cleanedUp.get()) {
-                    // VM still alive (handle kept); clear "shutting down" so the UI
-                    // shows the error rather than a stuck spinner.
-                    _stopping.value = false
-                    _state.value = VmState.Error("AVF stop request rejected; VM may still be running")
+                // The framework rejected stop(): the VM may still be live. Surface
+                // an Error (not Stopped, which would claim the VM is gone) and
+                // still run cleanup(): onVmTerminal ignores every later callback
+                // once the state is Error, so skipping it would leak the bound
+                // forwarders, control channel, fanout and session, and the next
+                // start's bringUpControlChannel would see the stale control and
+                // never bring its own up. A VM the framework refused to stop dies
+                // with the app process at the latest. Under the same monitor as
+                // onVmTerminal so a racing terminal callback cannot interleave.
+                synchronized(this@AvfEngine) {
+                    if (generation == vmGeneration && !cleanedUp.get()) {
+                        _state.value = VmState.Error("AVF stop request rejected; VM may still be running")
+                        cleanup()
+                    }
                 }
                 return@launch
             }
@@ -695,18 +766,23 @@ class AvfEngine @Inject constructor(
     override suspend fun addPortForward(rule: com.excp.podroid.data.repository.PortForwardRule) {
         if (_state.value !is VmState.Running) return
         val vm = vmHandle ?: return
-        // TCP keeps vport == hostPort (unchanged); UDP is offset so a TCP and a
-        // UDP rule on the same host port don't collide on the vsock port space.
+        // TCP keeps vport == hostPort except on the agent's own control and
+        // host-bridge ports; UDP is offset so a TCP and a UDP rule on the same
+        // host port don't collide on the vsock port space. See AvfVport.
         val vport = AvfVport.forRule(rule)
         // Implicit VNC/audio forwards bind loopback so an authless X session +
         // raw PCM aren't exposed to the LAN; user rules stay 0.0.0.0.
         val bindAddr = if (rule.loopbackOnly) "127.0.0.1" else "0.0.0.0"
+        // The forwarder this call created, so a failure path closes exactly it
+        // (a start() that threw midway may still hold a bound socket or jobs).
+        var created: Forwarder? = null
         try {
             val fw: Forwarder = if (rule.protocol == "udp") {
                 VsockUdpForwarder(hostPort = rule.hostPort, guestVsockPort = vport, vm = vm, scope = scope, bindAddress = bindAddr)
             } else {
                 VsockPortForwarder(hostPort = rule.hostPort, guestVsockPort = vport, vm = vm, scope = scope, bindAddress = bindAddr)
             }
+            created = fw
             // putIfAbsent races safely with a concurrent addPortForward for the
             // same vport — only one forwarder wins; the loser is closed here. fw
             // hasn't been started yet, so close() is a cheap no-op, but it keeps
@@ -737,7 +813,14 @@ class AvfEngine @Inject constructor(
                 fw.start()
                 val ctl = control
                 if (ctl != null) {
-                    ctl.addForward(vport, rule.protocol, "127.0.0.1", rule.guestPort)
+                    if (!ctl.addForward(vport, rule.protocol, "127.0.0.1", rule.guestPort)) {
+                        // The guest ADD was dropped (channel closed, given up, or
+                        // queue full): never leave a bound host listener with no
+                        // guest side. Unbind it and fail, so EngineHolder does not
+                        // record the rule as applied.
+                        runCatching { fw.close() }
+                        throw IllegalStateException("guest ADD for vsock:$vport dropped by the control channel")
+                    }
                 } else {
                     Log.w(TAG, "addPortForward(${rule.hostPort}/${rule.protocol}): control channel not up yet; " +
                         "guest ADD skipped (host listener is bound)")
@@ -746,10 +829,10 @@ class AvfEngine @Inject constructor(
             }
             Log.i(TAG, "live forward up: ${rule.hostPort}/${rule.protocol} → vsock:$vport → 127.0.0.1:${rule.guestPort}")
         } catch (c: CancellationException) {
-            forwarders.remove(vport)
+            created?.let { dropFailedForwarder(vport, it) }
             throw c
         } catch (e: Throwable) {
-            forwarders.remove(vport)
+            created?.let { dropFailedForwarder(vport, it) }
             Log.w(TAG, "addPortForward($rule) failed", e)
             // Rethrow so EngineHolder's diff records this rule as not-applied and
             // retries on the next diff, instead of permanently treating a
@@ -757,6 +840,30 @@ class AvfEngine @Inject constructor(
             // call so one failure there doesn't abort the rest.
             throw e
         }
+    }
+
+    /**
+     * The control channel dropped queued ADDs that had already been accepted
+     * (its connect gave up, or its drain kept failing): those guest listeners
+     * will never exist, so unbind the host listeners rather than leave the
+     * rules bound with no guest side. Ignored for a torn-down VM lifetime.
+     */
+    private fun onGuestAddsDropped(generation: Long, vports: List<Int>) {
+        if (generation != vmGeneration || cleanedUp.get()) return
+        for (vport in vports) {
+            pendingGuestAdds.remove(vport)
+            val fw = forwarders.remove(vport) ?: continue
+            Log.w(TAG, "guest ADD for vsock:$vport dropped by the control channel; host listener removed")
+            runCatching { fw.close() }
+                .onFailure { Log.w(TAG, "closing the forwarder for vsock:$vport failed", it) }
+        }
+    }
+
+    /** Unmaps [fw] if it is still the forwarder for [vport] and closes it; close() is idempotent. */
+    private fun dropFailedForwarder(vport: Int, fw: Forwarder) {
+        forwarders.remove(vport, fw)
+        runCatching { fw.close() }
+            .onFailure { Log.w(TAG, "closing the failed forwarder for vsock:$vport failed", it) }
     }
 
     override suspend fun removePortForward(rule: com.excp.podroid.data.repository.PortForwardRule) {
@@ -970,31 +1077,6 @@ class AvfEngine @Inject constructor(
         return storageFile
     }
 
-    /**
-     * crosvm requires the raw ARM64 Image (magic `ARM\x64` at offset 0x38), not
-     * the gzip-compressed `vmlinuz` that QEMU happily auto-decompresses. We
-     * gunzip on-demand to a sibling .raw file and feed THAT to AVF.
-     *
-     * Skips decompression if the .raw file's mtime is newer than the source.
-     * Returns the decompressed file (or the source if already raw).
-     */
-    private fun ensureRawKernel(source: File): File {
-        val magic = ByteArray(4)
-        source.inputStream().use { it.read(magic) }
-        val isGzip = magic[0] == 0x1f.toByte() && magic[1] == 0x8b.toByte()
-        if (!isGzip) return source
-
-        val raw = File(source.parentFile, "${source.name}.raw")
-        if (raw.exists() && raw.lastModified() >= source.lastModified()) return raw
-
-        Log.d(TAG, "Decompressing ${source.name} → ${raw.name}")
-        java.util.zip.GZIPInputStream(source.inputStream().buffered()).use { gz ->
-            raw.outputStream().buffered().use { out -> gz.copyTo(out) }
-        }
-        raw.setLastModified(System.currentTimeMillis())
-        return raw
-    }
-
     override fun diagnosticsReport(): String = buildString {
         appendLine("backend launch config: $launchConfigSummary")
         appendLine("last VM lifecycle callback: $lastLifecycleEvent")
@@ -1027,7 +1109,7 @@ class AvfEngine @Inject constructor(
         val kernelSrc = File(context.filesDir, "vmlinuz-virt").also {
             require(it.exists()) { "kernel missing at ${it.absolutePath}" }
         }
-        val kernel = ensureRawKernel(kernelSrc)
+        val kernel = AvfRawKernel.ensure(kernelSrc)
         val initrd = File(context.filesDir, "initrd.img").also {
             require(it.exists()) { "initrd missing at ${it.absolutePath}" }
         }

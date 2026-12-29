@@ -59,4 +59,14 @@ class AvfDownloadsShareTest {
         // keeps this well under a second, proving no real sleep happened.
         assertTrue("test took ${elapsedMs}ms; sleeper was not a no-op", elapsedMs < 2000)
     }
+
+    @Test fun `reconnect delay doubles from half a second and caps at thirty seconds`() {
+        assertEquals(500L, AvfDownloadsShare.reconnectDelayMs(1))
+        assertEquals(1_000L, AvfDownloadsShare.reconnectDelayMs(2))
+        assertEquals(16_000L, AvfDownloadsShare.reconnectDelayMs(6))
+        assertEquals(30_000L, AvfDownloadsShare.reconnectDelayMs(7))
+        assertEquals(30_000L, AvfDownloadsShare.reconnectDelayMs(1_000))
+        // Out-of-range input still yields the floor, never a zero or negative wait.
+        assertEquals(500L, AvfDownloadsShare.reconnectDelayMs(0))
+    }
 }

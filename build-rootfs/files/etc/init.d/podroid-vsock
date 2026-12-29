@@ -8,11 +8,13 @@ depend() {
 }
 
 start() {
-    # AVF-only: QEMU's kernel has no AF_VSOCK, so the agent would just fail to
-    # bind. Skip cleanly via mark_service_inactive — that's OpenRC's idiom for
-    # "this service intentionally didn't start" and produces a one-line
-    # "skipping" message instead of "* ERROR: <svc> failed to start" (which
-    # is what `start_pre` returning non-zero would yield).
+    # AVF-only: QEMU boots the same kernel (with AF_VSOCK), but only AVF has a
+    # vsock host side; QEMU and UML carry control and forwards over
+    # virtio-console/serial and QMP, so nothing would connect. Skip cleanly
+    # via mark_service_inactive - that's OpenRC's idiom for "this service
+    # intentionally didn't start" and produces a one-line "skipping" message
+    # instead of "* ERROR: <svc> failed to start" (which is what `start_pre`
+    # returning non-zero would yield).
     if ! grep -q 'podroid\.backend=avf' /proc/cmdline 2>/dev/null; then
         einfo "Not an AVF boot — skipping podroid-vsock"
         mark_service_inactive

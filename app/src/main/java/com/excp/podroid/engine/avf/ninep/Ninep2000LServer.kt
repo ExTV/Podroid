@@ -9,6 +9,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
+import java.nio.channels.NonWritableChannelException
 import java.nio.file.DirectoryNotEmptyException
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
@@ -42,6 +43,7 @@ private const val S_IFLNK = 0xA000L
 private const val ENOENT = 2
 private const val EIO = 5
 private const val EEXIST = 17
+private const val EINVAL = 22
 private const val ENOTEMPTY = 39
 private const val EOPNOTSUPP = 95
 
@@ -568,9 +570,16 @@ class Ninep2000LServer(
             if (valid and SETATTR_SIZE != 0L) {
                 val existing = state.channel
                 if (existing != null) {
-                    existing.truncate(size)
+                    try {
+                        setSize(existing, size)
+                    } catch (e: NonWritableChannelException) {
+                        // The fid was opened read-only: like ftruncate(2) on an fd
+                        // not open for writing, this is EINVAL, not an I/O error.
+                        replyError(frame.tag, output, EINVAL)
+                        return
+                    }
                 } else {
-                    FileChannel.open(state.file.toPath(), StandardOpenOption.WRITE).use { it.truncate(size) }
+                    FileChannel.open(state.file.toPath(), StandardOpenOption.WRITE).use { setSize(it, size) }
                 }
             }
             val atimeRequested = valid and SETATTR_ATIME != 0L
@@ -604,6 +613,19 @@ class Ninep2000LServer(
             return
         }
         writeReply(output, Ninep.Rsetattr, frame.tag) { }
+    }
+
+    /**
+     * Sets the file length to [size] in either direction, like ftruncate(2).
+     * FileChannel.truncate only ever shrinks, so growing writes one zero byte at
+     * the new last offset; the gap in between reads back as zeros.
+     */
+    private fun setSize(channel: FileChannel, size: Long) {
+        if (size > channel.size()) {
+            channel.write(ByteBuffer.wrap(ByteArray(1)), size - 1)
+        } else {
+            channel.truncate(size)
+        }
     }
 
     private fun handleMkdir(frame: NinepFrame, output: OutputStream) {
@@ -731,6 +753,18 @@ class Ninep2000LServer(
         } catch (e: IOException) {
             replyError(frame.tag, output, EIO)
             return
+        }
+        // Every fid at or under the old name follows the entry to its new name,
+        // as QEMU's 9p server does: otherwise a shell whose cwd was the renamed
+        // directory, or an open file that was renamed, gets ENOENT from then on.
+        val oldPath = source.path
+        for (state in fids.values) {
+            val path = state.file.path
+            if (path == oldPath) {
+                state.file = target
+            } else if (path.startsWith(oldPath + File.separator)) {
+                state.file = File(target.path + path.substring(oldPath.length))
+            }
         }
         writeReply(output, Ninep.Rrenameat, frame.tag) { }
     }

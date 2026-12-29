@@ -17,7 +17,7 @@
  *
  * Control protocol (LF-terminated ASCII):
  *
- *   RESIZE <rows> <cols>           stty rows/cols on /dev/ttyS0, also persist
+ *   RESIZE <rows> <cols>           TIOCSWINSZ rows/cols on /dev/hvc0, also persist
  *                                  to /run/term_size for podroid-login restore
  *   ADD    <vport> <tcp|udp> <host> <gp> fork new listener immediately
  *                                  (idempotent on vport; replaces the
@@ -113,7 +113,10 @@ static void logmsg(const char *level, const char *fmt, ...) {
 
 /* ── Listener table ─────────────────────────────────────────────────────── */
 
-#define MAX_LISTENERS 64
+/* Android allows MAX_PORT_FORWARD_RULES (2048) user rules, plus the implicit
+ * SSH/VNC/audio forwards and the forwards.conf seed rows; keep headroom for
+ * all of them so a valid rule is never refused for lack of a table slot. */
+#define MAX_LISTENERS (2048 + 64)
 struct listener { int vport; pid_t pid; int is_udp; int gport; char host[64]; };
 static struct listener listeners[MAX_LISTENERS];
 static int listener_count = 0;
@@ -158,6 +161,14 @@ static void listener_remove(int idx) {
  * that has been stale across many event-loop iterations. */
 static int pid_alive(pid_t pid) {
     return kill(pid, 0) == 0 || errno != ESRCH;
+}
+
+/* Bounded wait (up to ~500 ms) for a SIGTERMed listener to exit, so a new
+ * listener on the same AF_VSOCK port does not race the old socket's teardown
+ * and fail with EADDRINUSE. reap_children() may win the reap out from under
+ * us, so poll pid_alive() rather than waitpid(). */
+static void wait_listener_exit(pid_t pid) {
+    for (int waited = 0; waited < 50 && pid_alive(pid); waited++) usleep(10000);
 }
 
 /* Create + bind + listen an AF_VSOCK stream socket on vport. Returns the fd, or
@@ -533,12 +544,9 @@ static int spawn_listener(int vport, const char *host, int gport, int is_udp) {
             pid_t old_pid = listeners[idx].pid;
             if (kill(-old_pid, SIGTERM) < 0 && errno == ESRCH) kill(old_pid, SIGTERM);
             LOG_I("spawn vsock:%d: target changed, replacing listener (pid %d)", vport, (int)old_pid);
-            /* Wait (bounded) for the old listener to actually exit before forking
-             * the replacement; otherwise the new child's bind() on the same
-             * AF_VSOCK port can race the old socket's teardown and fail with
-             * EADDRINUSE, losing the forward. reap_children() may win the reap
-             * out from under us, so poll pid_alive() rather than waitpid(). */
-            for (int waited = 0; waited < 50 && pid_alive(old_pid); waited++) usleep(10000);
+            /* Wait for the old listener to actually exit before forking the
+             * replacement, or its bind() can fail with EADDRINUSE. */
+            wait_listener_exit(old_pid);
         }
         listener_remove(idx);  // dead row, or the one just replaced above
     }
@@ -570,6 +578,8 @@ static int spawn_listener(int vport, const char *host, int gport, int is_udp) {
     }
     setpgid(pid, pid);
     if (listener_add(vport, pid, is_udp, host, gport) < 0) {
+        LOG_E("spawn vsock:%d: listener table full (%d entries); forward refused",
+              vport, MAX_LISTENERS);
         if (kill(-pid, SIGTERM) < 0 && errno == ESRCH) kill(pid, SIGTERM);
         return -1;
     }
@@ -600,7 +610,7 @@ static void handle_add(int vport, const char *proto, const char *host, int gport
     int is_udp = (strcmp(proto, "udp") == 0);
     int r = spawn_listener(vport, host, gport, is_udp);
     if (r < 0) {
-        LOG_W("ADD vsock:%d failed", vport);
+        LOG_E("ADD vsock:%d failed", vport);
         return;
     }
     LOG_I("ADD vsock:%d %s → %s:%d", vport, proto, host, gport);
@@ -625,6 +635,10 @@ static void handle_remove(int vport) {
      * gone. */
     if (kill(-pid, SIGTERM) < 0 && errno == ESRCH) kill(pid, SIGTERM);
     listener_remove(idx);
+    /* Android sends REMOVE then ADD for the same vport when a rule's guest port
+     * changes; don't return (and read that ADD) while the old listener still
+     * holds the port. */
+    wait_listener_exit(pid);
     LOG_I("REMOVE vsock:%d (pid %d)", vport, (int)pid);
 }
 

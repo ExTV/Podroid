@@ -9,8 +9,8 @@ depend() {
 }
 
 start() {
-    # AVF-only: QEMU's kernel has no AF_VSOCK and already gets its Downloads
-    # share via virtio-9p in podroid-bootstrap. Skip cleanly via
+    # AVF-only: QEMU (virtio-9p) and UML (hostfs) mount their Downloads share
+    # in podroid-bootstrap; only AVF serves it as 9p over vsock. Skip cleanly via
     # mark_service_inactive, same idiom podroid-vsock uses.
     if ! grep -q 'podroid\.backend=avf' /proc/cmdline 2>/dev/null; then
         einfo "Not an AVF boot - skipping podroid-downloads"

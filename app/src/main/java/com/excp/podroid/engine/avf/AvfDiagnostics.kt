@@ -178,10 +178,10 @@ object AvfDiagnostics {
                 ?: return "FAILED: VirtualMachineManager system service returned null"
 
             // crosvm needs the raw ARM64 Image, not the gzip vmlinuz — decompress
-            // exactly like AvfEngine.ensureRawKernel (and reuse its cached .raw).
+            // exactly like the real VM path (AvfRawKernel, sharing its cached .raw).
             // Without this, crosvm fails to load the kernel ("invalid magic
             // number") the moment it gets past arg parsing.
-            val kernel = ensureRawKernel(kernelSrc)
+            val kernel = AvfRawKernel.ensure(kernelSrc)
             val customCfg = buildCustomImageConfig(kernel.absolutePath, initrd.absolutePath)
             val config = buildVirtualMachineConfig(vmm, context, customCfg)
 
@@ -201,8 +201,17 @@ object AvfDiagnostics {
             // the framework rejected us — usually fails synchronously).
             Thread.sleep(1500)
 
-            runCatching { vm.javaClass.getMethod("stop").invoke(vm) }
-            deleteSafely(vmm, name)
+            val stopFailure = runCatching { vm.javaClass.getMethod("stop").invoke(vm) }.exceptionOrNull()
+            val deleteFailure = deleteSafely(vmm, name)
+            if (stopFailure != null) {
+                val c = stopFailure.cause ?: stopFailure
+                return "FAILED at vm.stop(): ${c.javaClass.simpleName}: ${c.message} " +
+                    "(the $name VM may still be running until the app is force-stopped)"
+            }
+            if (deleteFailure != null) {
+                return "FAILED at delete after a clean start + stop: " +
+                    "${deleteFailure.javaClass.simpleName}: ${deleteFailure.message}"
+            }
 
             "SUCCESS: AVF accepted our config, VM started + stopped cleanly. The dev-grant path works on this device."
         } catch (e: Throwable) {
@@ -227,25 +236,6 @@ object AvfDiagnostics {
         val mgrCls = Class.forName(CLS_MANAGER)
         val m = Context::class.java.getMethod("getSystemService", Class::class.java)
         return m.invoke(context, mgrCls)
-    }
-
-    /**
-     * Mirrors AvfEngine.ensureRawKernel: crosvm requires the raw ARM64 Image
-     * (magic `ARM\x64` at 0x38), not the gzip-compressed vmlinuz. Decompress to
-     * the same sibling `.raw` file so the cache is shared with the real VM path.
-     * Returns the source untouched if it isn't gzip.
-     */
-    private fun ensureRawKernel(source: File): File {
-        val magic = ByteArray(4)
-        source.inputStream().use { it.read(magic) }
-        if (magic[0] != 0x1f.toByte() || magic[1] != 0x8b.toByte()) return source
-        val raw = File(source.parentFile, "${source.name}.raw")
-        if (raw.exists() && raw.lastModified() >= source.lastModified()) return raw
-        java.util.zip.GZIPInputStream(source.inputStream().buffered()).use { gz ->
-            raw.outputStream().buffered().use { out -> gz.copyTo(out) }
-        }
-        raw.setLastModified(System.currentTimeMillis())
-        return raw
     }
 
     private fun buildCustomImageConfig(kernelPath: String, initrdPath: String): Any {
@@ -299,7 +289,10 @@ object AvfDiagnostics {
         } ?: error("getOrCreate returned null")
     }
 
-    private fun deleteSafely(vmm: Any, name: String) {
+    /** Deletes the smoke VM; returns the failure's cause (logged), or null on success. */
+    private fun deleteSafely(vmm: Any, name: String): Throwable? =
         runCatching { vmm.javaClass.getMethod("delete", String::class.java).invoke(vmm, name) }
-    }
+            .exceptionOrNull()
+            ?.let { it.cause ?: it }
+            ?.also { android.util.Log.w("AvfDiagnostics", "smoke test: delete($name) failed", it) }
 }

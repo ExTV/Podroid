@@ -4,8 +4,11 @@
  *
  * Line-oriented control channel from the Android side to podroid-vsock-agent.
  * Single connection — the guest serializes commands so we never need request
- * IDs or response correlation. All sends are best-effort: failure logs and
- * drops the bytes; the caller (engine) decides whether to surface that in UI.
+ * IDs or response correlation. A failed write is queued and resent after the
+ * reconnect; a send that is dropped returns false so the caller (engine) can
+ * undo its side and surface the failure. A queued ADD that is dropped later
+ * (the connect loop gave up, or the drain kept failing) is reported through
+ * onAddsDropped, so the engine can unbind the host listener it belongs to.
  *
  * Wire format (LF-terminated ASCII):
  *   RESIZE <rows> <cols>
@@ -31,17 +34,26 @@ import java.io.PrintWriter
 class VsockControlChannel(
     private val vm: Any,
     private val scope: CoroutineScope,
+    /** Vsock ports of queued ADDs dropped after their send returned true. Called off the monitor. */
+    private val onAddsDropped: (List<Int>) -> Unit = {},
 ) {
     companion object {
         const val CTL_PORT: Long = 9100L
+
+        /** The vsock port of an `ADD <vport> ...` line, or null for any other command. */
+        internal fun addVport(line: String): Int? =
+            if (line.startsWith("ADD ")) line.split(' ').getOrNull(1)?.toIntOrNull() else null
+
         private const val TAG = "VsockControlChannel"
         private const val MAX_ATTEMPTS = 30
         // Cap the pre-connect queue. Without a cap, every RESIZE (a keyboard
         // slide fires ~25) appended forever once the connect gave up — an
         // unbounded leak that also replayed stale resizes if a connect
         // eventually succeeded. RESIZE is coalesced (only the latest matters),
-        // so the cap mainly bounds ADD/REMOVE churn before first connect.
-        private const val MAX_PENDING = 64
+        // so the cap mainly bounds ADD/REMOVE churn before first connect. It
+        // must hold a full boot replay (every persisted rule plus the implicit
+        // SSH/VNC/audio forwards), or the ADDs past the cap would be dropped.
+        private const val MAX_PENDING = com.excp.podroid.data.repository.MAX_PORT_FORWARD_RULES + 64
     }
 
     private var pfd: ParcelFileDescriptor? = null
@@ -53,6 +65,8 @@ class VsockControlChannel(
     /** Set once the retry loop exhausts; further sends are dropped, not queued. */
     private var gaveUp = false
     private var warnedUnavailable = false
+    /** Consecutive drains cut short by a write error; reset by a complete drain. */
+    private var drainFailures = 0
 
     /**
      * Commands written before the agent connection is established. Drained
@@ -72,6 +86,7 @@ class VsockControlChannel(
         connectJob = scope.launch(Dispatchers.IO) {
             var attempt = 0
             while (!closed && attempt < MAX_ATTEMPTS) {
+                var dropped: List<String> = emptyList()
                 val ok = runCatching {
                     val p = AvfReflect.connectVsock(vm, CTL_PORT)
                     val w = PrintWriter(ParcelFileDescriptor.AutoCloseOutputStream(p), /* autoFlush */ true)
@@ -86,25 +101,59 @@ class VsockControlChannel(
                         // re-arm path can't mutate `pending` while we iterate it.
                         val toDrain = pending.toList()
                         pending.clear()
-                        for (line in toDrain) {
-                            if (!writeLine(w, line)) break
+                        val failedAt = toDrain.indexOfFirst { !writeLine(w, it) }
+                        if (failedAt < 0) {
+                            drainFailures = 0
+                        } else if (++drainFailures <= MAX_ATTEMPTS) {
+                            // Put the failed line and everything after it back, in
+                            // order, so the re-armed connect's drain resends them
+                            // (an ADD lost here would leave a host listener with no
+                            // guest side). Bounded so a channel whose writes keep
+                            // failing right after connect cannot loop forever, and
+                            // by MAX_PENDING like every other enqueue.
+                            val remainder = toDrain.subList(failedAt, toDrain.size)
+                            val room = (MAX_PENDING - pending.size).coerceAtLeast(0)
+                            pending.addAll(0, remainder.take(room))
+                            dropped = remainder.drop(room)
+                            if (dropped.isNotEmpty()) {
+                                Log.w(TAG, "pending queue full ($MAX_PENDING); dropping ${dropped.size} " +
+                                    "re-queued commands (first: ${dropped.first()})")
+                            }
+                        } else {
+                            dropped = toDrain.subList(failedAt, toDrain.size)
+                            Log.w(TAG, "control channel: drain kept failing; dropping " +
+                                "${dropped.size} commands (first: ${dropped.first()})")
                         }
                     }
                     Log.d(TAG, "control channel connected after ${attempt + 1} attempts")
                     true
                 }.getOrElse { false }
+                reportDroppedAdds(dropped)
                 if (ok) return@launch
                 attempt += 1
                 kotlinx.coroutines.delay(500)
             }
             // Connect never succeeded: stop queueing so later sends don't grow
             // `pending` without bound. Drop the buffer; it can never be drained.
-            synchronized(this@VsockControlChannel) {
+            val dropped = synchronized(this@VsockControlChannel) {
                 gaveUp = true
-                pending.clear()
+                pending.toList().also { pending.clear() }
             }
             Log.w(TAG, "control channel: gave up after $attempt attempts")
+            reportDroppedAdds(dropped)
         }
+    }
+
+    /**
+     * Tells the engine which queued ADDs will never reach the guest, so it can
+     * close their host listeners. Must be called without holding the monitor:
+     * the engine holds its own monitor while calling into this class. A closed
+     * channel reports nothing, since the engine's cleanup already closed them.
+     */
+    private fun reportDroppedAdds(lines: List<String>) {
+        if (closed) return
+        val vports = lines.mapNotNull { addVport(it) }
+        if (vports.isNotEmpty()) onAddsDropped(vports)
     }
 
     /**
@@ -129,8 +178,9 @@ class VsockControlChannel(
     /**
      * Tear down a dead connection and re-arm the retry loop so the next command
      * reconnects. Idempotent against close(): a closed channel never reconnects.
-     * The in-flight line that triggered this is dropped (RESIZE self-heals on the
-     * next geometry change; ADD/REMOVE are re-dispatched by the engine layer).
+     * The in-flight line that triggered this is not written here: its caller
+     * re-queues it (sendOrQueue for RESIZE/ADD/REMOVE, the connect drain for
+     * its own remainder) so the reconnect's drain resends it.
      * Caller must hold the instance monitor.
      */
     private fun reconnect() {
@@ -148,24 +198,32 @@ class VsockControlChannel(
     }
 
     /**
-     * Returns true when [line] was written or queued for the connect drain,
-     * false when it was dropped (failed write, channel closed or given up,
-     * queue full).
+     * Returns true when [line] was written or queued for the connect drain (a
+     * failed write is queued for the reconnect), false when it was dropped
+     * (channel closed or given up, queue full).
      */
     @Synchronized private fun sendOrQueue(line: String): Boolean {
         val w = writer
         return when {
             w != null -> {
                 val ok = writeLine(w, line)
-                // writeLine re-armed the connect loop; queue the failed RESIZE so
-                // the reconnect's drain sends the last wanted geometry once.
-                // Queued from here only (not from the drain), so a channel whose
-                // writes keep failing cannot loop on it.
-                if (!ok && line.startsWith("RESIZE ")) {
-                    pending.removeAll { it.startsWith("RESIZE ") }
-                    pending.add(line)
+                // writeLine re-armed the connect loop; queue the failed line so
+                // the reconnect's drain sends it. RESIZE is coalesced to the last
+                // wanted geometry; ADD/REMOVE keep their order, since a dropped ADD
+                // would leave the engine's host listener with no guest side. A
+                // channel whose writes keep failing is bounded by drainFailures.
+                when {
+                    ok -> true
+                    line.startsWith("RESIZE ") -> {
+                        pending.removeAll { it.startsWith("RESIZE ") }
+                        pending.add(line)
+                    }
+                    pending.size >= MAX_PENDING -> {
+                        Log.w(TAG, "pending queue full ($MAX_PENDING); dropping failed write: $line")
+                        false
+                    }
+                    else -> pending.add(line)
                 }
-                ok
             }
             closed || gaveUp -> {
                 // Channel will never connect (gave up) or is shutting down:

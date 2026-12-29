@@ -54,6 +54,8 @@ class VsockUdpForwarder(
         private const val IDLE_MS = 60_000L
         private const val REAP_INTERVAL_MS = 15_000L
         private const val UDP_MAX = 65535
+        // Datagrams held per source while its vsock flow is still connecting.
+        private const val MAX_QUEUED_WHILE_OPENING = 16
     }
 
     private class Flow(
@@ -66,6 +68,14 @@ class VsockUdpForwarder(
 
     private var socket: DatagramSocket? = null
     private val flows = java.util.concurrent.ConcurrentHashMap<SocketAddress, Flow>()
+    /**
+     * Sources whose flow is connecting, with the datagrams that arrived
+     * meanwhile. Connecting runs off the receive loop, so a new (or spoofed)
+     * source never stalls delivery for the existing flows on this port.
+     * Guarded by [lock], which also orders start() and close().
+     */
+    private val opening = HashMap<SocketAddress, MutableList<ByteArray>>()
+    private val lock = Any()
     private val children = SupervisorJob()
     private var recvJob: Job? = null
     private var reaperJob: Job? = null
@@ -80,14 +90,22 @@ class VsockUdpForwarder(
             runCatching { s.close() }
             throw e
         }
-        socket = s
-        Log.d(TAG, "listening udp $bindAddress:$hostPort → vsock:$guestVsockPort")
-        // Both loops block/park for the forwarder's whole lifetime (receive()
-        // and the reaper's delay loop), so they run on the shared
-        // AvfForwarderDispatcher rather than the 64-thread-capped
-        // Dispatchers.IO (see its doc). Per-flow reader jobs stay on IO.
-        recvJob = AvfForwarderDispatcher.launch(scope, children) { receiveLoop(s) }
-        reaperJob = AvfForwarderDispatcher.launch(scope, children) { reapLoop() }
+        synchronized(lock) {
+            // A close() that ran before this point (a remove racing the add)
+            // must not leave the port bound for the rest of the process.
+            if (closed) {
+                runCatching { s.close() }
+                return
+            }
+            socket = s
+            Log.d(TAG, "listening udp $bindAddress:$hostPort → vsock:$guestVsockPort")
+            // Both loops block/park for the forwarder's whole lifetime (receive()
+            // and the reaper's delay loop), so they run on the shared
+            // AvfForwarderDispatcher rather than the 64-thread-capped
+            // Dispatchers.IO (see its doc). Per-flow reader jobs stay on IO.
+            recvJob = AvfForwarderDispatcher.launch(scope, children) { receiveLoop(s) }
+            reaperJob = AvfForwarderDispatcher.launch(scope, children) { reapLoop() }
+        }
     }
 
     private suspend fun receiveLoop(s: DatagramSocket) {
@@ -103,28 +121,55 @@ class VsockUdpForwarder(
             }
             val src = pkt.socketAddress
             val payload = pkt.data.copyOfRange(pkt.offset, pkt.offset + pkt.length)
-            val flow = flows[src] ?: openFlow(src, s) ?: continue
-            flow.lastActivityMs = System.currentTimeMillis()
-            try {
-                flow.out.write(DatagramFraming.encode(payload, payload.size))
-                flow.out.flush()
-            } catch (_: IOException) {
-                closeFlow(src)
-            }
+            val flow = flows[src] ?: beginOpen(src, payload, s) ?: continue
+            send(src, flow, payload)
         }
     }
 
-    /** Opens a vsock flow for [src]. Returns null if capped or the connect failed. */
-    private suspend fun openFlow(src: SocketAddress, s: DatagramSocket): Flow? {
-        if (flows.size >= MAX_FLOWS) {
-            Log.w(TAG, "flow cap ($MAX_FLOWS) reached on udp:$hostPort; dropping $src")
-            return null
+    private fun send(src: SocketAddress, flow: Flow, payload: ByteArray) {
+        flow.lastActivityMs = System.currentTimeMillis()
+        try {
+            flow.out.write(DatagramFraming.encode(payload, payload.size))
+            flow.out.flush()
+        } catch (_: IOException) {
+            closeFlow(src)
         }
-        val pfd = connectVsockWithRetry() ?: return null
-        val pfdOut = runCatching { pfd.dup() }.getOrNull()
-        if (pfdOut == null) {
-            runCatching { pfd.close() }
-            return null
+    }
+
+    /**
+     * Returns the flow for [src] if one was published meanwhile. Otherwise
+     * queues [payload] behind the flow being opened for [src], or starts
+     * opening one off the receive loop, and returns null.
+     */
+    private fun beginOpen(src: SocketAddress, payload: ByteArray, s: DatagramSocket): Flow? {
+        synchronized(lock) {
+            flows[src]?.let { return it }
+            opening[src]?.let { queued ->
+                if (queued.size < MAX_QUEUED_WHILE_OPENING) queued.add(payload)
+                return null
+            }
+            if (flows.size + opening.size >= MAX_FLOWS) {
+                Log.w(TAG, "flow cap ($MAX_FLOWS) reached on udp:$hostPort; dropping $src")
+                return null
+            }
+            opening[src] = mutableListOf(payload)
+        }
+        scope.launch(Dispatchers.IO + children) { openFlow(src, s) }
+        return null
+    }
+
+    /**
+     * Connects a vsock flow for [src], publishes it and sends the datagrams
+     * queued while connecting. On failure the queued datagrams are dropped.
+     */
+    private suspend fun openFlow(src: SocketAddress, s: DatagramSocket) {
+        val pfd = connectVsockWithRetry()
+        val pfdOut = pfd?.let { runCatching { it.dup() }.getOrNull() }
+        if (pfd == null || pfdOut == null) {
+            if (pfd != null) runCatching { pfd.close() }
+            val dropped = synchronized(lock) { opening.remove(src) }?.size ?: 0
+            Log.w(TAG, "udp:$hostPort flow for $src not opened; dropped $dropped datagram(s)")
+            return
         }
         // read side owns `pfd`; write side owns its dup. Each AutoClose stream
         // closes exactly one fd.
@@ -150,16 +195,23 @@ class VsockUdpForwarder(
                 }
             }
         }
-        val existing = flows.putIfAbsent(src, flow)
-        if (existing != null) {
-            // Lost the race; tear ours down. The reader's finally will no-op its
-            // value-matched remove (winner owns the entry), so close here.
-            flow.readerJob.cancel()
-            runCatching { out.close() }
-            runCatching { input.close() }
-            return existing
+        // Publish and drain under the lock beginOpen() queues under, so no
+        // datagram for [src] can be queued after the drain or overtake the
+        // queued ones. close() snapshots the flows under the same lock after
+        // setting `closed`, so a flow published here is either seen by that
+        // snapshot or refused below.
+        synchronized(lock) {
+            val queued = opening.remove(src).orEmpty()
+            if (closed || flows.putIfAbsent(src, flow) != null) {
+                // Torn down, or (defensively) another flow owns [src]. The
+                // reader's finally no-ops its value-matched remove, so close here.
+                flow.readerJob.cancel()
+                runCatching { out.close() }
+                runCatching { input.close() }
+                return
+            }
+            for (payload in queued) send(src, flow, payload)
         }
-        return flow
     }
 
     private suspend fun connectVsockWithRetry(): ParcelFileDescriptor? {
@@ -195,12 +247,14 @@ class VsockUdpForwarder(
     }
 
     override fun close() {
-        if (closed) return
-        closed = true
+        synchronized(lock) {
+            if (closed) return
+            closed = true
+        }
         runCatching { socket?.close() } // unblocks receive()
         runCatching { recvJob?.cancel() }
         runCatching { reaperJob?.cancel() }
-        flows.keys.toList().forEach { closeFlow(it) }
+        synchronized(lock) { flows.keys.toList() }.forEach { closeFlow(it) }
         runCatching { children.cancel() }
     }
 }

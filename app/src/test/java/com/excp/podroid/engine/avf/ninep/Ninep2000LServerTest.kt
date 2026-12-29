@@ -14,6 +14,7 @@ import java.io.FileNotFoundException
 private const val TEST_S_IFDIR = 0x4000L
 private const val TEST_S_IFREG = 0x8000L
 private const val TEST_EOPNOTSUPP = 95L
+private const val TEST_EINVAL = 22L
 
 /**
  * Fake StatSource so the server runs on a plain JVM (android.system.Os is unavailable
@@ -539,6 +540,77 @@ class Ninep2000LServerTest {
         rgetattr.readU64() // rdev
         assertEquals(4L, rgetattr.readU64()) // size
         assertEquals(4L, File(tmp.root, "trunc.txt").length())
+    }
+
+    @Test
+    fun renameat_moves_fids_at_and_under_the_renamed_directory() {
+        val server = Ninep2000LServer(tmp.root, FakeStatSource())
+        val req = versionFrame() +
+            attachFrame(0, 1) +
+            mkdirFrame(0, "d", mode = 0x1ED, tag = 2) +
+            walkFrame(0, 1, listOf("d"), 3) + // fid 1: the directory itself (a cwd)
+            walkFrame(0, 2, listOf("d"), 4) +
+            lcreateFrame(2, "f.txt", flags = 2, mode = 0x1A4, tag = 5) + // fid 2: d/f.txt, open
+            walkFrame(0, 3, listOf("d", "f.txt"), 6) + // fid 3: d/f.txt, not yet opened
+            renameatFrame(0, "d", 0, "e", tag = 7) +
+            getattrFrame(1, 8) +
+            lopenFrame(3, flags = 0, tag = 9) +
+            setattrFrame(2, valid = 0x8L /* SIZE */, tag = 10, size = 3)
+        val out = ByteArrayOutputStream()
+        server.serve(ByteArrayInputStream(req), out)
+
+        val frames = readFrames(out.toByteArray())
+        assertEquals(Ninep.Rrenameat, frames[7].type)
+        assertEquals(Ninep.Rgetattr, frames[8].type) // the renamed directory still resolves
+        assertEquals(Ninep.Rlopen, frames[9].type) // a fid under it follows the rename
+        assertEquals(Ninep.Rsetattr, frames[10].type) // and so does an open one
+        assertFalse(File(tmp.root, "d").exists())
+        assertEquals(3L, File(tmp.root, "e/f.txt").length())
+    }
+
+    @Test
+    fun setattr_size_on_read_only_fid_returns_einval() {
+        tmp.newFile("ro.txt").writeText("0123456789")
+        val server = Ninep2000LServer(tmp.root, FakeStatSource())
+        val req = versionFrame() +
+            attachFrame(0, 1) +
+            walkFrame(0, 1, listOf("ro.txt"), 2) +
+            lopenFrame(1, flags = 0 /* O_RDONLY */, tag = 3) +
+            setattrFrame(1, valid = 0x8L /* SIZE */, tag = 4, size = 4) +
+            setattrFrame(1, valid = 0x8L /* SIZE */, tag = 5, size = 20)
+        val out = ByteArrayOutputStream()
+        server.serve(ByteArrayInputStream(req), out)
+
+        val frames = readFrames(out.toByteArray())
+        assertEquals(Ninep.Rlopen, frames[3].type)
+        for (i in 4..5) {
+            assertEquals(Ninep.Rlerror, frames[i].type)
+            assertEquals(TEST_EINVAL, NinepCodec.Reader(frames[i].body).readU32())
+        }
+        assertEquals(10L, File(tmp.root, "ro.txt").length())
+    }
+
+    @Test
+    fun setattr_size_extends_with_zeros() {
+        val server = Ninep2000LServer(tmp.root, FakeStatSource())
+        val req = versionFrame() +
+            attachFrame(0, 1) +
+            walkFrame(0, 1, emptyList(), 2) +
+            lcreateFrame(1, "grow.txt", flags = 2, mode = 0x1A4, tag = 3) +
+            twriteFrame(1, offset = 0, data = "abc".toByteArray(), tag = 4) +
+            setattrFrame(1, valid = 0x8L /* SIZE */, tag = 5, size = 10) + // open fid
+            walkFrame(0, 2, listOf("grow.txt"), 6) +
+            setattrFrame(2, valid = 0x8L /* SIZE */, tag = 7, size = 20) // never-opened fid
+        val out = ByteArrayOutputStream()
+        server.serve(ByteArrayInputStream(req), out)
+
+        val frames = readFrames(out.toByteArray())
+        assertEquals(Ninep.Rsetattr, frames[5].type)
+        assertEquals(Ninep.Rsetattr, frames[7].type)
+        val bytes = File(tmp.root, "grow.txt").readBytes()
+        assertEquals(20, bytes.size)
+        assertEquals("abc", String(bytes, 0, 3))
+        assertTrue(bytes.drop(3).all { it == 0.toByte() })
     }
 
     @Test

@@ -230,6 +230,8 @@ internal class VsockRelayEndpoint private constructor(
     private var closed = false
 
     companion object {
+        private const val TAG = "AvfTcpRelay"
+
         fun open(pfd: ParcelFileDescriptor): VsockRelayEndpoint {
             val outputPfd = try {
                 pfd.dup()
@@ -258,11 +260,17 @@ internal class VsockRelayEndpoint private constructor(
     override fun shutdownOutput() {
         synchronized(lock) {
             if (closed || outputShutdown) return
+            // Nothing more is written either way, so the output counts as shut
+            // down even when the native call fails.
+            outputShutdown = true
             try {
                 Os.shutdown(outputPfd.fileDescriptor, OsConstants.SHUT_WR)
-                outputShutdown = true
             } catch (e: Exception) {
-                throw IOException("vsock shutdown(SHUT_WR) failed", e)
+                // App SELinux policy can deny shutdown() on vsock. Aborting here
+                // would discard the reply of a client that half-closed, so degrade
+                // instead: the guest just sees no EOF, and the reply direction
+                // keeps running until either side closes.
+                Log.w(TAG, "vsock shutdown(SHUT_WR) failed; half-close not propagated to the guest", e)
             }
         }
     }

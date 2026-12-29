@@ -64,8 +64,14 @@ object AvfReflect {
         m.invoke(vm, cfg)
     }
 
+    /**
+     * Best-effort delete. A failure is logged with its real cause, since the
+     * stale-config recovery's create() that follows would otherwise surface
+     * only a misleading "already exists" error.
+     */
     fun delete(mgr: Any, name: String) {
         runCatching { invokeDecl(mgr, "delete", String::class.java to name) }
+            .onFailure { android.util.Log.w("AvfReflect", "delete($name) failed", it.cause ?: it) }
     }
 
     fun newVmConfigBuilder(ctx: Context): Any =
@@ -80,12 +86,17 @@ object AvfReflect {
      * VirtualMachineManager.getCapabilities() — bitmask of
      * AvfCapabilities.CAPABILITY_*. Returns 0 if the method is absent on an
      * older AVF revision; that 0 maps to ProtectedVmChoice.Unknown (we then
-     * attempt non-protected and let any framework exception surface). This
-     * runCatching tolerates a MISSING method only — it is not used to hide a
-     * failure on a method that exists.
+     * attempt non-protected and let any framework exception surface). Only a
+     * MISSING method is tolerated; an exception thrown by a method that exists
+     * propagates to the caller instead of being hidden as Unknown.
      */
     fun getCapabilities(mgr: Any): Int =
-        runCatching { invokeDecl(mgr, "getCapabilities") as? Int ?: 0 }.getOrDefault(0)
+        try {
+            invokeDecl(mgr, "getCapabilities") as? Int ?: 0
+        } catch (e: NoSuchMethodException) {
+            android.util.Log.i("AvfReflect", "getCapabilities() absent on this AVF revision", e)
+            0
+        }
 
     private const val FEATURE_NETWORK = "com.android.kvm.NETWORK"
 
