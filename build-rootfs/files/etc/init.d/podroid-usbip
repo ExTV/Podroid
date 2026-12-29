@@ -5,14 +5,16 @@ FW_TABLE="podroid_usbip"
 
 depend() {
     need podroid-bootstrap podroid-network
-    before podroid-ready
+    before podroid-ready docker lxc dropbear
 }
 
 # Only root in the guest itself may take a device: containers and ordinary
-# users are kept away from the host's USB address.
+# users are kept away from the host's USB address. One transaction, so a
+# restart never leaves the address open.
 firewall_up() {
-    nft delete table inet "$FW_TABLE" 2>/dev/null
     nft -f - <<NFT
+table inet $FW_TABLE
+delete table inet $FW_TABLE
 table inet $FW_TABLE {
     chain output {
         type filter hook output priority -10; policy accept;
@@ -31,6 +33,9 @@ start() {
     grep -qw 'podroid.usb=1' /proc/cmdline || return 0
     ebegin "Starting podroid-usbip"
     if ! firewall_up; then
+        # The host answers on this address for as long as the VM runs, so
+        # close it for everyone.
+        ip route replace prohibit 10.0.2.100/32
         eend 1 "could not install the USB firewall, USB passthrough stays off"
         return 1
     fi
@@ -47,7 +52,7 @@ stop() {
         ebegin "Stopping podroid-usbip"
         start-stop-daemon --stop --pidfile "$pidfile"
         rm -f "$pidfile"
-        nft delete table inet "$FW_TABLE" 2>/dev/null
+        # The firewall stays: the host answers until the VM stops.
         eend 0
     fi
 }
