@@ -51,6 +51,7 @@
     <string name="vm_config_description">Padrões ajustados para desempenho e bateria. Altere a qualquer momento nas Configurações.</string>
     <string name="resources">Recursos</string>
     <string name="cpu_cores">Núcleos de CPU</string>
+    <string name="settings_avf_cpu_cap_note">O AVF usa %1$d destes núcleos neste dispositivo, porque com mais núcleos a inicialização falhou. Toque em uma quantidade de núcleos para tentar novamente.</string>
     <string name="cpu_cores_hint">Mais nem sempre é mais rápido: no backend QEMU (TCG), 8 núcleos apresentaram desempenho menor que 4. O AVF escala normalmente.</string>
     <string name="storage_grow_hint">O armazenamento pode ser aumentado depois, mas nunca reduzido. Um tamanho maior entra em vigor na próxima inicialização da VM.</string>
     <string name="ram_label">RAM</string>
@@ -65,8 +66,10 @@
 
     <!-- Storage Access -->
     <string name="downloads_sharing">Compartilhamento de Downloads</string>
-    <string name="storage_access_description">Opcional. Monta a pasta Downloads do Android dentro da VM via virtio-9p.</string>
+    <string name="storage_access_description">Opcional. Compartilha a pasta Downloads do Android com a VM.</string>
     <string name="enable_downloads_sharing">Ativar compartilhamento de Downloads</string>
+    <string name="share_all_storage">Compartilhar todo o armazenamento interno</string>
+    <string name="share_all_storage_hint">A VM pode ler, alterar e excluir todos os arquivos do armazenamento interno do telefone, em /mnt/sdcard. Downloads continua em /mnt/downloads.</string>
     <string name="grant_storage_access">Conceder acesso ao armazenamento</string>
     <string name="requires_android_11">Neste dispositivo, o compartilhamento exige a permissão de armazenamento concedida abaixo (o Android 11+ usa acesso a todos os arquivos).</string>
     <string name="storage_access_warning">Aviso: em alguns dispositivos isso pode travar a VM. Desative se a inicialização falhar.</string>
@@ -94,7 +97,7 @@
     <string name="qemu_tcg">QEMU (TCG)</string>
     <string name="extra_qemu_args">Argumentos extras do QEMU</string>
     <string name="extra_kernel_cmdline">Linha de comando extra do kernel</string>
-    <string name="kernel_cmdline_helper">Anexado após console=ttyAMA0 — controla escalonador, mitigações, nível de log, etc.</string>
+    <string name="kernel_cmdline_helper">Anexado à linha de comando do kernel - controla escalonador, mitigações, nível de log, etc.</string>
     <string name="qemu_args_helper">-cpu, -accel, -object, -device, -overcommit, etc. Separados por espaço.</string>
     <string name="reset_field_confirm_title">Redefinir %1$s?</string>
     <string name="reset_field_confirm_body">Isso limpa sua personalização e restaura o valor padrão.</string>
@@ -117,9 +120,6 @@
     <string name="vm_port">Porta da VM</string>
     <string name="e_g_8080">ex.: 8080</string>
     <string name="e_g_80">ex.: 80</string>
-    <string name="tcp">TCP</string>
-    <string name="udp">UDP</string>
-    <string name="both">Ambos</string>
     <string name="enter_valid_ports">Insira números de porta válidos (1–65535)</string>
     <string name="port_already_forwarded">A porta %1$d (%2$s) já está redirecionada</string>
     <string name="port_reserved">A porta %1$d é reservada para o desktop integrado do app</string>
@@ -145,13 +145,10 @@
     <string name="status_page_title">Status</string>
     <string name="status_tab_phone">Telefone</string>
     <string name="status_tab_vm">VM</string>
-    <string name="status_phone_section">Telefone</string>
-    <string name="status_vm_section">Máquina virtual</string>
     <string name="status_phone_details">Detalhes</string>
     <string name="status_vm_details">Detalhes</string>
     <string name="status_load_average">Carga média (1 / 5 / 15 min)</string>
     <string name="status_vm_ram_allocated">RAM da VM (alocada)</string>
-    <string name="status_emulator_rss">Emulador usando %1$s</string>
     <string name="status_vm_disk">Imagem de disco da VM</string>
     <string name="status_unavailable">—</string>
     <string name="status_error">Erro</string>
@@ -175,12 +172,9 @@
     <string name="status_metric_memory_legend">RSS do emulador</string>
     <string name="status_metric_disk_write_legend">Crescimento do disco</string>
     <string name="status_metric_availability_legend">Disponibilidade da VM (méd.)</string>
-    <string name="status_vm_load_graph_title">Carga de CPU da VM</string>
     <string name="status_vm_load_collecting">Coletando amostras…</string>
     <string name="status_vm_load_stopped">A VM não está em execução</string>
     <string name="status_vm_load_avf_only">O gráfico de carga fica disponível no backend QEMU enquanto a VM está em execução</string>
-    <string name="status_vm_load_graph_hint">Monitora o uso de CPU do processo do emulador no seu telefone, normalizado para os núcleos alocados da VM.</string>
-    <string name="status_vm_load_axis" formatted="false">Últimos ~2 min · 0% (ocioso) → 100% (todos os núcleos da VM ocupados)</string>
 
     <!-- Container backup -->
     <string name="container_backup_title">Backup de contêineres</string>
@@ -235,6 +229,7 @@
     <string name="backend_fallback_reason_service">o serviço do sistema está inacessível</string>
     <string name="backend_fallback_reason_protected_only">este dispositivo suporta apenas máquinas virtuais protegidas</string>
     <string name="backend_fallback_reason_network">O serviço de virtualização deste dispositivo está com a rede desativada, então o Podroid usa o QEMU para manter a VM online.</string>
+    <string name="backend_fallback_reason_host_hang">O AVF trava telefones com este chipset, por isso o Podroid usa o QEMU aqui.</string>
     <string name="backend_fallback_reason_uml_probe">O UML não passou no teste de compatibilidade neste dispositivo.</string>
     <string name="backend_fallback_reason_uml_demoted">O UML parou de funcionar neste dispositivo e foi desativado até a próxima atualização.</string>
 
@@ -251,8 +246,14 @@
     <string name="uml_boot_timeout">O UML não concluiu a inicialização em %1$d s.</string>
     <string name="uml_probe_stage">Testando UML neste dispositivo...</string>
     <string name="uml_fallback_notice">O UML falhou neste dispositivo, então a VM foi reiniciada em %1$s. Você pode tentar o UML novamente nas Configurações.</string>
+    <string name="guest_notification_channel_name">Notificações da VM</string>
+    <string name="guest_notification_channel_description">Notificações enviadas de dentro da VM (podroid-notify)</string>
     <string name="uml_tree_survived">Os processos do UML não encerraram, então a VM não foi reiniciada em outro backend para proteger a imagem de disco. Feche o Podroid e tente novamente.</string>
     <string name="uml_backend_failed">O Podroid não conseguiu preparar o backend UML nem alternar para outro. Os detalhes estão na exportação de diagnóstico. Inicie a VM novamente para tentar de novo.</string>
+    <string name="notif_vm_running">A VM está em execução</string>
+    <string name="notif_vm_starting">Iniciando a VM...</string>
+    <string name="notif_channel_name">Serviço do Podroid</string>
+    <string name="notif_channel_description">Mostra o status da VM</string>
 
     <!-- Permissions -->
     <string name="permissions">Permissões</string>
@@ -309,6 +310,8 @@
     <string name="input_section">Entrada</string>
     <string name="extra_keys">Teclas extras</string>
     <string name="haptics">Retorno tátil</string>
+    <string name="terminal_standard_keyboard">Entrada de teclado padrão</string>
+    <string name="terminal_standard_keyboard_summary">Usa o seu teclado normal em vez do teclado para senhas. Ative se o seu dispositivo forçar um teclado seguro no terminal. Alguns teclados podem passar a mostrar sugestões de palavras.</string>
     <string name="color_themes">Temas de cores</string>
     <string name="fonts">Fontes</string>
     <string name="import_label">Importar</string>

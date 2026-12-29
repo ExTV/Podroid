@@ -109,6 +109,7 @@ private fun languageDisplayName(language: String, systemDefaultLanguage: String)
     return when (effectiveLang) {
         LanguageManager.LANGUAGE_ZH -> stringResource(R.string.language_zh)
         LanguageManager.LANGUAGE_EN -> stringResource(R.string.language_en)
+        LanguageManager.LANGUAGE_PT -> stringResource(R.string.language_pt)
         else -> stringResource(R.string.system_default)
     }
 }
@@ -786,6 +787,7 @@ private fun LanguagePickerDialog(
                     "auto" to stringResource(R.string.system_default),
                     "zh" to stringResource(R.string.language_zh),
                     "en" to stringResource(R.string.language_en),
+                    "pt" to stringResource(R.string.language_pt),
                 ).forEach { (code, label) ->
                     FilterChip(
                         selected = selectedLanguage == code,

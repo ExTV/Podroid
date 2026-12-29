@@ -29,7 +29,7 @@ Podroid is an Android app that runs a real **Alpine 3.24** Linux VM on stock And
 | Async | Coroutines + StateFlow |
 | Persistence | Jetpack DataStore (no database; Room is declared but unused) |
 | Terminal | vendored Termux fork as local Gradle modules (`terminal-view`, `terminal-emulator`) |
-| Languages | English + 中文 (Chinese); see `data/repository/LanguageManager.kt` + `res/values-zh/` |
+| Languages | English + 中文 (Chinese) + Português (Brasil); see `data/repository/LanguageManager.kt` + `res/values-zh/`, `res/values-pt-rBR/` |
 
 ## Build Commands
 
@@ -139,7 +139,7 @@ The viewer draws the RFB cursor shape itself in `X11CursorOverlay` and hides And
 
 ### Internationalization
 
-`data/repository/LanguageManager.kt` + `res/values/` / `res/values-zh/`. `MainActivity.attachBaseContext` wraps the context for the saved locale (read synchronously from a cache file before Hilt is available); changing the language in Settings persists it and recreates the Activity. Don't reintroduce hardcoded user-facing strings - use `stringResource` and keep `values` / `values-zh` in sync.
+`data/repository/LanguageManager.kt` + `res/values/` / `res/values-zh/` / `res/values-pt-rBR/`. `MainActivity.attachBaseContext` wraps the context for the saved locale (read synchronously from a cache file before Hilt is available); changing the language in Settings persists it and recreates the Activity. Don't reintroduce hardcoded user-facing strings - use `stringResource` and keep `values` / `values-zh` / `values-pt-rBR` in sync.
 
 ### Navigation
 
@@ -177,7 +177,7 @@ Single-activity Compose app: `ui/navigation/NavGraph.kt` routes `setup → home 
 │       │   ├── util/                     # NetworkUtils, ShellQuote, HostMetrics + VmLoadSampler (Status screen), DeviceResourcePolicy (load-balance sizing)
 │       │   ├── x11/                      # X11/VNC viewer engine
 │       │   └── ui/                       # Compose: navigation, theme, screens/{setup,home,terminal,settings,x11,status,backup}, components
-│       ├── res/values, res/values-zh/    # strings (EN + Chinese)
+│       ├── res/values, values-zh, values-pt-rBR  # strings (EN, Chinese, Brazilian Portuguese)
 │       ├── assets/                       # vmlinuz-virt, initrd.img, alpine-rootfs.squashfs (all gitignored, built locally),
 │       │                                 # qemu/, colors/ (122), fonts/ (13), ui-fonts/
 │       └── jniLibs/arm64-v8a/            # native executables (see below)
@@ -275,7 +275,7 @@ The guest system layer updates across app versions with **no VM reset and no dat
 - **`init-podroid` change** → `./build-all.sh initramfs`, rebuild APK.
 - **New boot stage** → emit the marker in the right OpenRC service + match it in `BootStageDetector`.
 - **New setting** → add a DataStore key + Flow in `SettingsRepository`, UI in `SettingsScreen`, setter in `SettingsViewModel`, and plumb into `VmConfig`/`buildCommand()` if it affects the VM.
-- **New user-facing string** → add to `res/values` AND `res/values-zh`, use `stringResource`.
+- **New user-facing string** → add to `res/values`, `res/values-zh` AND `res/values-pt-rBR`, use `stringResource`.
 - **Verify before "done"**: compile, run `:app:testDebugUnitTest`, and for behavior changes install and walk the flow on a device (unit tests don't catch DI/graph or backend-specific issues).
 
 ## Proving a change on a device

@@ -23,6 +23,9 @@ class LanguageManager @Inject constructor(
         const val LANGUAGE_AUTO = "auto"
         const val LANGUAGE_ZH = "zh"
         const val LANGUAGE_EN = "en"
+        const val LANGUAGE_PT = "pt"
+
+        private val SUPPORTED_LANGUAGES = setOf(LANGUAGE_ZH, LANGUAGE_EN, LANGUAGE_PT)
 
         private const val LANG_CACHE_FILE = "podroid_lang_cache"
 
@@ -37,7 +40,7 @@ class LanguageManager @Inject constructor(
                 // can't feed an unrecognized locale into attachBaseContext; an
                 // unknown value means "follow the system" exactly like the flow.
                 val raw = if (file.exists()) file.readText().trim() else LANGUAGE_AUTO
-                if (raw == LANGUAGE_ZH || raw == LANGUAGE_EN) raw else LANGUAGE_AUTO
+                if (raw in SUPPORTED_LANGUAGES) raw else LANGUAGE_AUTO
             } catch (_: Exception) {
                 LANGUAGE_AUTO
             }
@@ -66,6 +69,7 @@ class LanguageManager @Inject constructor(
 
             val locale = when (language) {
                 LANGUAGE_ZH -> java.util.Locale("zh", "CN")
+                LANGUAGE_PT -> java.util.Locale("pt", "BR")
                 else -> java.util.Locale.ENGLISH
             }
 
@@ -91,6 +95,7 @@ class LanguageManager @Inject constructor(
         }
         return when {
             locale?.language == "zh" -> LANGUAGE_ZH
+            locale?.language == "pt" -> LANGUAGE_PT
             else -> LANGUAGE_EN
         }
     }
@@ -98,7 +103,7 @@ class LanguageManager @Inject constructor(
     val language: Flow<String> = settingsRepository.language.map { prefLanguage ->
         when (prefLanguage) {
             LANGUAGE_AUTO -> getSystemLanguage()
-            LANGUAGE_ZH, LANGUAGE_EN -> prefLanguage
+            in SUPPORTED_LANGUAGES -> prefLanguage
             else -> getSystemLanguage()
         }
     }
