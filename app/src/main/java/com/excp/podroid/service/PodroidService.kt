@@ -35,6 +35,7 @@ import com.excp.podroid.engine.VmConfig
 import com.excp.podroid.engine.VmEngine
 import com.excp.podroid.engine.VmState
 import com.excp.podroid.engine.usb.UsbPassthroughManager
+import com.excp.podroid.ui.screens.terminal.TerminalAppearanceFiles
 import com.excp.podroid.util.NetworkUtils
 import com.excp.podroid.x11.X11Constants
 import dagger.hilt.android.AndroidEntryPoint
@@ -448,6 +449,11 @@ class PodroidService : Service() {
                         rules.add(com.excp.podroid.data.repository.PortForwardRule(X11Constants.AUDIO_PORT, X11Constants.AUDIO_PORT, "tcp", loopbackOnly = true))
                     }
 
+                    val shareAllStorage = settingsRepository.getShareAllStorageSnapshot()
+                    val shareAllAllowed = TerminalAppearanceFiles.isMoved(this@PodroidService)
+                    if (shareAllStorage && !shareAllAllowed) {
+                        Log.w(TAG, "sharing only Downloads: imported fonts and themes are still on shared storage")
+                    }
                     val config = VmConfig(
                         ramMb = settingsRepository.getVmRamMbSnapshot(),
                         cpus = settingsRepository.getVmCpusSnapshot(),
@@ -456,7 +462,7 @@ class PodroidService : Service() {
                         dnsServers = NetworkUtils.dnsServers(this@PodroidService),
                         storageSizeGb = settingsRepository.getStorageSizeGbSnapshot(),
                         storageAccessEnabled = settingsRepository.getStorageAccessEnabledSnapshot(),
-                        shareAllStorage = settingsRepository.getShareAllStorageSnapshot(),
+                        shareAllStorage = shareAllStorage && shareAllAllowed,
                         qemuExtraArgs = settingsRepository.getQemuExtraArgsSnapshot(),
                         kernelExtraCmdline = settingsRepository.getKernelExtraCmdlineSnapshot(),
                         verboseLogging = settingsRepository.getAvfVerboseLoggingSnapshot(),

@@ -22,6 +22,13 @@ internal object TerminalAppearanceFiles {
     private const val DIR = "terminal-appearance"
     private val SUBDIRS = listOf("fonts", "colors")
 
+    /**
+     * True once nothing is read from the old location any more. Until then all
+     * internal storage must not be shared with a guest: [migrate] may still
+     * serve, and later import, files from there.
+     */
+    fun isMoved(context: Context): Boolean = File(context.filesDir, DIR).isDirectory
+
     @Synchronized
     fun root(context: Context): File =
         migrate(context.getExternalFilesDir(null), File(context.filesDir, DIR)) { msg, e -> Log.w(TAG, msg, e) }
@@ -31,7 +38,8 @@ internal object TerminalAppearanceFiles {
      * [legacy] if [target] does not exist yet. The copy is built next to [target]
      * and renamed, so an existing [target] always means the move is complete and
      * [legacy] is never read again. If the copy fails, returns [legacy] so the
-     * imports stay usable, and the next call tries again.
+     * imports stay usable, and the next call tries again; [isMoved] keeps guests
+     * away from [legacy] meanwhile.
      */
     fun migrate(legacy: File?, target: File, onError: (String, Throwable) -> Unit): File {
         if (target.isDirectory) return target
