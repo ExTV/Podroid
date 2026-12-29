@@ -199,12 +199,16 @@ RUN mkdir -p /output \
 # ==============================================================================
 
 # Stage 1: Build the custom rootfs (aarch64) - no linux-virt; modules come from kernel-builder
+# Only what init-podroid and its FATAL recovery shell (busybox sh) run: busybox
+# applets (sh, grep, sed, seq, sleep, nproc, dd, wc, tr, head, ip, nslookup,
+# poweroff, switch_root), util-linux mount (the option-order notes in
+# init-podroid are about util-linux), e2fsprogs e2fsck + mkfs.ext4,
+# e2fsprogs-extra resize2fs, and kmod depmod/modprobe. The real userland lives
+# on the squashfs; anything else here is unpacked into RAM and discarded at
+# switch_root.
 FROM --platform=linux/arm64/v8 alpine:3.24 AS rootfs-builder
 RUN apk update && apk add --no-cache \
-    bash busybox busybox-extras ttyd podman \
-    netavark aardvark-dns fuse-overlayfs slirp4netns iptables ip6tables \
-    shadow-uidmap ca-certificates crun curl e2fsprogs e2fsprogs-extra util-linux openrc \
-    dropbear ncurses-terminfo-base musl-locales kmod fastfetch
+    busybox e2fsprogs e2fsprogs-extra util-linux kmod
 COPY init-podroid /init
 RUN chmod +x /init
 RUN rm -rf /var/cache/apk/* /tmp/* /var/tmp/* /usr/share/man /usr/share/doc
