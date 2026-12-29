@@ -23,13 +23,15 @@ COPY kernel /work/build-uml/kernel
 COPY critical-options.txt build-uml.sh /work/build-uml/
 RUN UML_COMMIT=${UML_COMMIT} bash /work/build-uml/build-uml.sh
 
-# Supervisor (repo-root podroid-uml.c, from the "repo" named build context).
+# Supervisor and USB/IP helper (repo-root sources, from the "repo" named build context).
 # Last in the stage so editing it does not rebuild the kernels.
-COPY --from=repo podroid-uml.c /work/podroid-uml.c
-RUN "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" \
-        --target=aarch64-linux-android26 -O2 -Wall -Wextra -static \
-        -Wl,-z,max-page-size=16384 /work/podroid-uml.c -o /out/libpodroid-uml.so \
-    && "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" /out/libpodroid-uml.so
+COPY --from=repo podroid-uml.c podroid-usbip.c /work/
+RUN set -e; bin="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"; \
+    for p in podroid-uml podroid-usbip; do \
+        "$bin/clang" --target=aarch64-linux-android26 -O2 -Wall -Wextra -static \
+            -Wl,-z,max-page-size=16384 "/work/$p.c" -o "/out/lib$p.so"; \
+        "$bin/llvm-strip" "/out/lib$p.so"; \
+    done
 
 FROM scratch AS artifacts
 COPY --from=uml-builder /out/ /

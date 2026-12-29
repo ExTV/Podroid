@@ -604,7 +604,7 @@ class SettingsViewModel @Inject constructor(
             "PodroidUml-err", "PodroidUmlProbe-err",
             "PodroidVM-err", "QemuBootMonitor", "QemuEngine", "QmpClient",
             "SettingsViewModel", "TerminalAppearance", "TerminalVM",
-            "UmlEngine", "UmlProbe", "UmlProcessTree", "UpdateRepository", "UsbPassthrough", "QmpUsbHost", "AvfUsbHost",
+            "UmlEngine", "UmlProbe", "UmlProcessTree", "UpdateRepository", "UsbPassthrough", "QmpUsbHost", "AvfUsbHost", "UmlUsbHost",
             "VmControlReceiver", "VsockControlChannel", "VsockPortForwarder",
             "VsockUdpForwarder", "X11Stats", "X11ViewModel",
             // Vendored Termux modules (their Logger calls reach logcat through LogProxy).

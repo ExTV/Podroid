@@ -162,6 +162,13 @@ start() {
         # console: a missing tc or CONFIG_NET_SCH_TBF used to fail silently.
         if ! command -v tc >/dev/null 2>&1; then
             echo "podroid-network: tc not found, bandwidth limit ${BW_MBIT}mbit not applied" > /dev/console
+        elif grep -qw 'podroid.usb=1' /proc/cmdline && \
+             tc qdisc replace dev "$NETIF" root handle 1: prio bands 2 \
+                priomap 1 1 1 1 1 1 1 0 1 1 1 1 1 1 1 1 2>/dev/null && \
+             tc qdisc replace dev "$NETIF" parent 1:2 tbf rate "${BW_MBIT}mbit" burst 32kbit latency 400ms 2>/dev/null; then
+            # UML carries USB over this link. podroid-usbip marks its traffic
+            # with priority 7, which goes around the limit.
+            :
         elif ! _tc_err=$(tc qdisc replace dev "$NETIF" root tbf rate "${BW_MBIT}mbit" burst 32kbit latency 400ms 2>&1); then
             echo "podroid-network: bandwidth limit ${BW_MBIT}mbit not applied: $_tc_err" > /dev/console
             ewarn "bandwidth limit not applied (tc tbf failed)"

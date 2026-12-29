@@ -41,6 +41,8 @@ import com.excp.podroid.engine.VmState
 import com.excp.podroid.engine.ensureStorageImage
 import com.excp.podroid.engine.hostbridge.HostTransport
 import com.excp.podroid.engine.hostbridge.QemuHostTransport
+import com.excp.podroid.engine.usb.UmlUsbHost
+import com.excp.podroid.engine.usb.UsbHost
 import com.excp.podroid.util.HostMetrics
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
@@ -169,6 +171,10 @@ class UmlEngine @Inject constructor(
 
     override val qmpClient: QmpClient? by lazy { QmpClient(qmpSocketPath) }
 
+    /** Non-null while a VM started with USB passthrough on is up. */
+    @Volatile private var usbServer: UmlUsbHost? = null
+    override val usbHost: UsbHost? get() = usbServer
+
     private var ioScope: CoroutineScope? = null
 
     /**
@@ -253,6 +259,7 @@ class UmlEngine @Inject constructor(
     /** Ends a start() that was stopped before the supervisor spawned: Stopped, no outcome, no demotion. */
     private fun finishStoppedBeforeSpawn() {
         cleanedUp.set(true)
+        closeUsbServer()
         bootStartTime = 0L
         _stopping.value = false
         _state.value = VmState.Stopped
@@ -311,6 +318,15 @@ class UmlEngine @Inject constructor(
         // binding, but the readiness loop below keys on these files existing.
         listOf(serialSockPath, terminalSockPath, ctrlSockPath, qmpSocketPath, hostSockPath)
             .forEach { File(it).delete() }
+
+        if (config.usbPassthroughEnabled) {
+            usbServer = try {
+                UmlUsbHost(UmlCommandBuilder.usbSocket(filesDir))
+            } catch (e: java.io.IOException) {
+                Log.e(TAG, "USB passthrough is off for this run", e)
+                null
+            }
+        }
 
         if (pendingStop) {
             Log.d(TAG, "Stop requested before spawn, not booting")
@@ -543,6 +559,7 @@ class UmlEngine @Inject constructor(
         umlDispatcher?.close()
         umlDispatcher = null
         process = null
+        closeUsbServer()
         _terminalSession?.finishIfRunning()
         _terminalSession = null
         sessionClientDelegate = null
@@ -552,6 +569,11 @@ class UmlEngine @Inject constructor(
         File(terminalSockPath).delete()
         File(ctrlSockPath).delete()
         _bootStage.value = ""
+    }
+
+    private fun closeUsbServer() {
+        usbServer?.close()
+        usbServer = null
     }
 
     private fun requiredBinaries(pageSize: Long): List<File> {

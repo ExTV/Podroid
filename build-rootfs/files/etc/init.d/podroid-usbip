@@ -1,0 +1,53 @@
+#!/sbin/openrc-run
+description="Podroid USB passthrough (UML only)"
+pidfile="/run/podroid-usbip.pid"
+FW_TABLE="podroid_usbip"
+
+depend() {
+    need podroid-bootstrap podroid-network
+    before podroid-ready
+}
+
+# Only root in the guest itself may take a device: containers and ordinary
+# users are kept away from the host's USB address.
+firewall_up() {
+    nft delete table inet "$FW_TABLE" 2>/dev/null
+    nft -f - <<NFT
+table inet $FW_TABLE {
+    chain output {
+        type filter hook output priority -10; policy accept;
+        ip daddr 10.0.2.100 tcp dport 3240 meta skuid != 0 drop
+    }
+    chain forward {
+        type filter hook forward priority -10; policy accept;
+        ip daddr 10.0.2.100 tcp dport 3240 drop
+    }
+}
+NFT
+}
+
+start() {
+    # podroid.usb=1 is only passed on UML; QEMU and AVF have a real controller.
+    grep -qw 'podroid.usb=1' /proc/cmdline || return 0
+    ebegin "Starting podroid-usbip"
+    if ! firewall_up; then
+        eend 1 "could not install the USB firewall, USB passthrough stays off"
+        return 1
+    fi
+    start-stop-daemon --start --background \
+        --make-pidfile --pidfile "$pidfile" \
+        --stdout /var/log/podroid-usbip.log \
+        --stderr /var/log/podroid-usbip.log \
+        --exec /usr/local/bin/podroid-usbip
+    eend $?
+}
+
+stop() {
+    if [ -f "$pidfile" ]; then
+        ebegin "Stopping podroid-usbip"
+        start-stop-daemon --stop --pidfile "$pidfile"
+        rm -f "$pidfile"
+        nft delete table inet "$FW_TABLE" 2>/dev/null
+        eend 0
+    fi
+}

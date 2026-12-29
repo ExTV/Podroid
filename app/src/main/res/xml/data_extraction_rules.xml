@@ -22,6 +22,7 @@
         <exclude domain="file" path="ctrl.sock" />
         <exclude domain="file" path="host.sock" />
         <exclude domain="file" path="qmp.sock" />
+        <exclude domain="file" path="usb.sock" />
         <exclude domain="file" path="avf-terminal.sock" />
         <!-- Logs -->
         <exclude domain="file" path="console.log" />
@@ -52,6 +53,7 @@
         <exclude domain="file" path="ctrl.sock" />
         <exclude domain="file" path="host.sock" />
         <exclude domain="file" path="qmp.sock" />
+        <exclude domain="file" path="usb.sock" />
         <exclude domain="file" path="avf-terminal.sock" />
         <!-- Logs -->
         <exclude domain="file" path="console.log" />

@@ -210,13 +210,13 @@ build_uml() {
     docker create --name podroid-uml-extract podroid-uml-builder /bin/true
     mkdir -p "$JNILIBS" "${SCRIPT_DIR}/out"
     local f
-    for f in libuml-4k.so libuml-16k.so libumlstub-4k.so libumlstub-16k.so libpodroid-uml.so; do
+    for f in libuml-4k.so libuml-16k.so libumlstub-4k.so libumlstub-16k.so libpodroid-uml.so libpodroid-usbip.so; do
         docker cp "podroid-uml-extract:/${f}" "$JNILIBS/"
     done
     docker cp "podroid-uml-extract:/uml-source-${commit}.tar.zst" "${SCRIPT_DIR}/out/"
     docker rm podroid-uml-extract >/dev/null
 
-    for f in libuml-4k.so libuml-16k.so libumlstub-4k.so libumlstub-16k.so libpodroid-uml.so; do
+    for f in libuml-4k.so libuml-16k.so libumlstub-4k.so libumlstub-16k.so libpodroid-uml.so libpodroid-usbip.so; do
         verify_16kb_align "$JNILIBS/$f"
     done
     success "UML kernels and supervisor ready; source tarball out/uml-source-${commit}.tar.zst"

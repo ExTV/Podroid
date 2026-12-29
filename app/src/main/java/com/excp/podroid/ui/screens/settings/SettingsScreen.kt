@@ -1037,8 +1037,6 @@ private fun UsbPassthroughRow(
     Text(
         text = if (available) {
             stringResource(R.string.usb_passthrough_settings_description_available)
-        } else if (activeBackendId == "uml") {
-            stringResource(R.string.usb_not_available_on_uml)
         } else {
             stringResource(R.string.usb_passthrough_settings_description_unavailable, activeBackendId)
         },

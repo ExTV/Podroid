@@ -149,6 +149,28 @@ class UmlCommandBuilderTest {
     }
 
     @Test
+    fun `usb passthrough gives the guest a helper connection and no port on the phone`() {
+        val on = VmConfig(ramMb = 2048, cpus = 4, dnsServers = emptyList(), usbPassthroughEnabled = true)
+        val cmd = UmlCommandBuilder.build(params(config = on, rules = listOf(PortForwardRule(9922, 22))))
+        assertTrue(kernelArgs(cmd).contains("podroid.usb=1"))
+        assertEquals(
+            "ipv6=off,hostfwd=tcp::9922-:22," +
+                "guestfwd=tcp:10.0.2.100:3240-cmd:$lib/libpodroid-usbip.so $files/usb.sock",
+            cmd.env["PODROID_UML_QEMU_ARGS"],
+        )
+    }
+
+    @Test
+    fun `usb passthrough off, or a probe, leaves no trace of it`() {
+        val on = VmConfig(ramMb = 2048, cpus = 4, dnsServers = emptyList(), usbPassthroughEnabled = true)
+        for (p in listOf(params(), params(config = on, probe = true))) {
+            val cmd = UmlCommandBuilder.build(p)
+            assertFalse(kernelArgs(cmd).any { it.startsWith("podroid.usb") })
+            assertEquals("ipv6=off", cmd.env["PODROID_UML_QEMU_ARGS"])
+        }
+    }
+
+    @Test
     fun `probe uses the scratch disk, no squashfs, no downloads, no forwards, no user cmdline`() {
         val cmd = UmlCommandBuilder.build(
             params(

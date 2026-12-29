@@ -376,10 +376,10 @@
     <string name="enable_usb_passthrough">启用 USB 设备直通</string>
     <string name="usb_devices_section">设备</string>
     <string name="usb_passthrough_available">插入设备时会询问您的许可。键盘、鼠标、触控板和触摸屏保留给手机使用。为虚拟机添加 USB 控制器，会带来少量模拟开销，如果不需要可保持关闭。您可在设置中随时更改。</string>
-    <string name="usb_passthrough_unavailable">此处不可用：在 AVF 后端上，USB 设备直通需要更新的 Android 版本。QEMU 后端支持此功能。您可在设置中随时更改。</string>
+    <string name="usb_passthrough_unavailable">此处不可用：在 AVF 后端上，USB 设备直通需要更新的 Android 版本。QEMU 和 UML 后端支持此功能。您可在设置中随时更改。</string>
     <string name="usb_passthrough_settings_label">USB 设备直通</string>
-    <string name="usb_passthrough_settings_description_available">在虚拟机中热插拔外部 USB 设备（Wi-Fi、存储、串口等）。设备连接时会询问许可；键盘、鼠标等输入设备保留给手机使用。启动时添加 USB 控制器，因此需要重启虚拟机以应用更改。</string>
-    <string name="usb_passthrough_settings_description_unavailable">在此 Android 版本上，%1$s 后端不支持 USB 设备直通。QEMU 后端支持此功能。</string>
+    <string name="usb_passthrough_settings_description_available">在虚拟机中热插拔外部 USB 设备（Wi-Fi、存储、串口等）。设备连接时会询问许可；键盘、鼠标等输入设备保留给手机使用，但同时带有串口的设备（如许多开发板）除外。启动时添加 USB 控制器，因此需要重启虚拟机以应用更改。</string>
+    <string name="usb_passthrough_settings_description_unavailable">在此 Android 版本上，%1$s 后端不支持 USB 设备直通。QEMU 和 UML 后端支持此功能。</string>
     <string name="server_mode">服务器模式</string>
     <string name="server_mode_desc">在屏幕变黑的情况下保持虚拟机运行以省电。应用会保持在前台，因此虚拟机不会被停止。要退出，请在任意位置长按 3 秒。</string>
     <string name="server_mode_enable">启用服务器模式</string>
@@ -394,7 +394,6 @@
     <string name="avf_net_workaround_failed">此设备上 AVF 联网所需的兼容性设置失败，Linux 系统启动后可能没有网络连接。如果网络不可用，请将后端切换至 QEMU。</string>
     <string name="backend_uml_experimental">UML（实验性）</string>
     <string name="backend_uml_avf_better_note">此设备支持 AVF，它由硬件加速，比 UML 更快。</string>
-    <string name="usb_not_available_on_uml">UML 后端不可用。QEMU 后端支持此功能，较新 Android 版本上的 AVF 后端也支持。</string>
     <string name="uml_try_again">重试 UML</string>
     <string name="uml_retry_vm_active">请先停止虚拟机，然后再重试 UML。</string>
     <string name="uml_status_label">UML（用户态）</string>

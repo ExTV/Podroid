@@ -8,7 +8,7 @@
  * backend can either. This manager goes through the only channel Android
  * offers: UsbManager hands back an already-open device (UsbDeviceConnection),
  * and the active engine's [UsbHost] passes it on: over QMP on QEMU, through
- * VirtualMachine.attachUsbDevice on AVF.
+ * VirtualMachine.attachUsbDevice on AVF, over USB/IP on UML.
  *
  * Everything happens at runtime while the VM is up — there is no manifest
  * <receiver> with a device_filter.xml. The BroadcastReceiver is registered in
@@ -133,8 +133,11 @@ class UsbPassthroughManager @Inject constructor(
 
     private fun requestAndAttach(device: UsbDevice) {
         if (active.containsKey(device.deviceName)) return
-        val interfaceClasses = (0 until device.interfaceCount).map { device.getInterface(it).interfaceClass }
-        if (!isPassthroughCandidate(device.deviceClass, interfaceClasses)) {
+        val interfaces = (0 until device.interfaceCount).map { device.getInterface(it) }
+        val hasSerialPort = interfaces.any {
+            it.interfaceClass == UsbConstants.USB_CLASS_COMM && it.interfaceSubclass == CDC_SUBCLASS_ACM
+        }
+        if (!isPassthroughCandidate(device.deviceClass, interfaces.map { it.interfaceClass }, hasSerialPort)) {
             Log.i(TAG, "Keeping input device ${device.deviceName} with Android (HID interface)")
             return
         }
@@ -208,16 +211,17 @@ class UsbPassthroughManager @Inject constructor(
 
     companion object {
         private const val TAG = "UsbPassthrough"
+        /** CDC Abstract Control Model: a USB serial port. */
+        private const val CDC_SUBCLASS_ACM = 2
         private const val ACTION_USB_PERMISSION = "com.excp.podroid.action.USB_PERMISSION"
 
         /**
-         * QEMU always can, AVF where Android has the API ([avfUsbApi]). UML
-         * cannot: its QMP socket belongs to the guest-less network router.
+         * QEMU and UML always can, AVF where Android has the API ([avfUsbApi]).
          */
         fun backendSupportsPassthrough(
             backendId: String,
             avfUsbApi: Boolean = AvfReflect.usbApiPresent(),
-        ): Boolean = backendId == "qemu" || (backendId == "avf" && avfUsbApi)
+        ): Boolean = backendId == "qemu" || backendId == "uml" || (backendId == "avf" && avfUsbApi)
 
         /**
          * Whether a device may be handed to the guest. Passthrough takes the whole
@@ -225,9 +229,17 @@ class UsbPassthroughManager @Inject constructor(
          * trackpad, touchscreen, often bundled in a dock alongside other
          * functions) is kept with Android: passing it through would leave the
          * phone with no input.
+         *
+         * A USB serial port ([hasSerialPort]) lifts that: development boards and
+         * debug probes often add a HID interface to it (CircuitPython does by
+         * default). Android still asks before each one is handed over.
          */
-        fun isPassthroughCandidate(deviceClass: Int, interfaceClasses: List<Int>): Boolean =
-            deviceClass != UsbConstants.USB_CLASS_HID &&
-                interfaceClasses.none { it == UsbConstants.USB_CLASS_HID }
+        fun isPassthroughCandidate(
+            deviceClass: Int,
+            interfaceClasses: List<Int>,
+            hasSerialPort: Boolean = false,
+        ): Boolean = hasSerialPort ||
+            (deviceClass != UsbConstants.USB_CLASS_HID &&
+                interfaceClasses.none { it == UsbConstants.USB_CLASS_HID })
     }
 }

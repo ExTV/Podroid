@@ -586,7 +586,7 @@ int main(int argc, char **argv)
 	if (net) {
 		qemu = fork();
 		if (qemu == 0) {
-			char user[1024], dgram[96], qmp[PATH_MAX + 32];
+			char user[8192], dgram[96], qmp[PATH_MAX + 32];
 			int nul = open("/dev/null", O_RDONLY | O_CLOEXEC);
 
 			setpgid(0, kernel);

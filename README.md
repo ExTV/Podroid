@@ -31,11 +31,11 @@ A real Alpine Linux VM with its own kernel - not a chroot or proot trick - so **
 ## What you get
 
 - **Podman, Docker and LXC** - pre-installed, ready the moment it boots
-- **A real VM** - Alpine Linux on a custom kernel via QEMU, or hardware-accelerated AVF on supported pKVM devices; an experimental, opt-in **UML** backend (no USB passthrough yet) runs the guest kernel as a plain process and is selectable in Settings
+- **A real VM** - Alpine Linux on a custom kernel via QEMU, or hardware-accelerated AVF on supported pKVM devices; an experimental, opt-in **UML** backend runs the guest kernel as a plain process and is selectable in Settings
 - **In-app terminal** - full xterm-256color, 122 color themes, 13 fonts, live resize
 - **X11 desktop** - run GUI Linux apps in a built-in viewer with touch, keyboard, mouse and audio, and a locally drawn cursor
 - **Touchpad support** - pointer movement, clicks and two-finger scrolling in the X11 viewer
-- **USB passthrough** (QEMU, or AVF on Android 17), **SSH**, **port forwarding** and a **guest-to-Android bridge**
+- **USB passthrough** (QEMU, UML, or AVF on Android 17), **SSH**, **port forwarding** and a **guest-to-Android bridge**
 - **Container backup**, a **live VM/device status view** and **sharing Downloads or all internal storage** with the guest
 - **English, 中文 and Português (Brasil)**, no root, any arm64 device on Android 8+
 
@@ -45,7 +45,7 @@ A real Alpine Linux VM with its own kernel - not a chroot or proot trick - so **
 2. Tap **Start VM**, wait for **Ready!**, open the terminal.
 
 ```sh
-# rootless containers, straight away
+# containers, straight away
 podman run --rm alpine echo "hello from a container"
 docker run -d -p 8080:80 nginx
 
@@ -69,7 +69,7 @@ Setup, the backends, networking, the X11 viewer and troubleshooting all live in 
 ```sh
 git clone https://github.com/ExTV/Podroid.git
 cd Podroid
-./build-all.sh all     # kernel, rootfs, QEMU and APK (needs Docker + Android SDK/NDK)
+./build-all.sh all     # kernels, rootfs, QEMU, UML and APK (needs Docker + Android SDK/NDK)
 ```
 
 Per-component builds and toolchain details: [CONTRIBUTING.md](CONTRIBUTING.md).

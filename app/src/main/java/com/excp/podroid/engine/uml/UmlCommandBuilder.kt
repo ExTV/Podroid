@@ -36,6 +36,13 @@ object UmlCommandBuilder {
     const val SUPERVISOR = "libpodroid-uml.so"
     const val LAUNCHER = "libpodroid-launcher.so"
     const val ROUTER = "libqemu-system-aarch64.so"
+    const val USBIP = "libpodroid-usbip.so"
+
+    /** Where the guest's podroid-usbip daemon connects; must match its source. */
+    private const val USBIP_GUEST_ADDR = "10.0.2.100:3240"
+
+    /** Socket on which [com.excp.podroid.engine.usb.UmlUsbHost] hands out devices. */
+    fun usbSocket(filesDir: File): File = File(filesDir, "usb.sock")
 
     /** The probe's scratch disk size: the guest writes 8 MiB to it. */
     const val PROBE_IMAGE_BYTES = 16L * 1024 * 1024
@@ -105,6 +112,7 @@ object UmlCommandBuilder {
             args += "podroid.downloads=1"
             SharedStorage.cmdlineFlag(c)?.let { args += it }
         }
+        if (!p.probe && c.usbPassthroughEnabled) args += "podroid.usb=1"
         // The probe stays self-contained: the user's extra args cannot fail it.
         val extra = if (p.probe) "" else c.kernelExtraCmdline.trim()
         if (extra.isNotEmpty()) args += extra.split(Regex("\\s+"))
@@ -125,6 +133,11 @@ object UmlCommandBuilder {
                 for (rule in p.inlineRules) {
                     val hostAddr = if (rule.loopbackOnly) "127.0.0.1" else ""
                     append(",hostfwd=${rule.protocol}:$hostAddr:${rule.hostPort}-:${rule.guestPort}")
+                }
+                // The router runs one helper per guest connection. Nothing
+                // listens on the phone, so no other app can reach a device.
+                if (c.usbPassthroughEnabled) {
+                    append(",guestfwd=tcp:$USBIP_GUEST_ADDR-cmd:${File(lib, USBIP).path} ${usbSocket(files).path}")
                 }
             }
         }

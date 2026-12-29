@@ -41,10 +41,22 @@ class UsbPassthroughFilterTest {
     }
 
     @Test
-    fun `passthrough needs qemu, or avf on an Android that supports it`() {
+    fun `development board with a serial port passes through despite its HID interface`() {
+        // CircuitPython's default set: serial (CDC), storage, HID.
+        val classes = listOf(
+            UsbConstants.USB_CLASS_COMM, UsbConstants.USB_CLASS_CDC_DATA,
+            UsbConstants.USB_CLASS_MASS_STORAGE, UsbConstants.USB_CLASS_HID,
+        )
+        assertTrue(UsbPassthroughManager.isPassthroughCandidate(0, classes, hasSerialPort = true))
+        // The communications class alone may be a dock's network port.
+        assertFalse(UsbPassthroughManager.isPassthroughCandidate(0, classes, hasSerialPort = false))
+    }
+
+    @Test
+    fun `passthrough needs qemu or uml, or avf on an Android that supports it`() {
         for (api in listOf(true, false)) {
             assertTrue(UsbPassthroughManager.backendSupportsPassthrough("qemu", api))
-            assertFalse(UsbPassthroughManager.backendSupportsPassthrough("uml", api))
+            assertTrue(UsbPassthroughManager.backendSupportsPassthrough("uml", api))
             assertEquals(api, UsbPassthroughManager.backendSupportsPassthrough("avf", api))
         }
     }

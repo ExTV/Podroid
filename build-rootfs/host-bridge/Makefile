@@ -5,11 +5,11 @@ CFLAGS  ?= -O2 -Wall -Wextra -Wno-unused-parameter -static -D_GNU_SOURCE \
            -fstack-protector-strong -D_FORTIFY_SOURCE=2
 LDFLAGS ?=
 
-BIN = podroid-hostd
+BIN = podroid-hostd podroid-usbip
 
 all: $(BIN)
 
-$(BIN): podroid-hostd.c
+podroid-%: podroid-%.c
 	$(CC) $(CFLAGS) -o $@ $< $(LDFLAGS)
 
 clean:

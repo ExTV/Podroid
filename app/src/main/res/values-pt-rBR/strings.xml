@@ -374,10 +374,10 @@
     <string name="enable_usb_passthrough">Ativar passagem USB</string>
     <string name="usb_devices_section">Dispositivos</string>
     <string name="usb_passthrough_available">Cada dispositivo solicita permissão ao ser conectado. Teclados, mouses, trackpads e telas sensíveis ao toque permanecem no telefone. Adiciona um controlador USB à VM, o que gera uma pequena sobrecarga de emulação, portanto deixe desativado se não precisar. Você pode alterar isso depois nas Configurações.</string>
-    <string name="usb_passthrough_unavailable">Indisponível aqui: no backend AVF, a passagem USB exige uma versão mais recente do Android. O backend QEMU oferece suporte. Você pode alterar isso depois nas Configurações.</string>
+    <string name="usb_passthrough_unavailable">Indisponível aqui: no backend AVF, a passagem USB exige uma versão mais recente do Android. Os backends QEMU e UML oferecem suporte. Você pode alterar isso depois nas Configurações.</string>
     <string name="usb_passthrough_settings_label">Passagem USB</string>
-    <string name="usb_passthrough_settings_description_available">Conecta dispositivos USB externos (Wi-Fi, armazenamento, serial, etc.) à VM em tempo real. Cada dispositivo pede permissão ao ser conectado; teclados, mouses e outros dispositivos de entrada permanecem no telefone. Adiciona um controlador USB na inicialização, portanto reinicie a VM para aplicar.</string>
-    <string name="usb_passthrough_settings_description_unavailable">Indisponível no backend %1$s com esta versão do Android. O backend QEMU oferece suporte à passagem USB.</string>
+    <string name="usb_passthrough_settings_description_available">Conecta dispositivos USB externos (Wi-Fi, armazenamento, serial, etc.) à VM em tempo real. Cada dispositivo pede permissão ao ser conectado; teclados, mouses e outros dispositivos de entrada permanecem no telefone, exceto os que também têm uma porta serial, como muitas placas de desenvolvimento. Adiciona um controlador USB na inicialização, portanto reinicie a VM para aplicar.</string>
+    <string name="usb_passthrough_settings_description_unavailable">Indisponível no backend %1$s com esta versão do Android. Os backends QEMU e UML oferecem suporte à passagem USB.</string>
     <string name="server_mode">Modo servidor</string>
     <string name="server_mode_desc">Mantém a VM em execução com a tela apagada para economizar energia. O aplicativo permanece em primeiro plano para que a VM nunca seja interrompida. Para sair, pressione e segure em qualquer lugar por 3 segundos.</string>
     <string name="server_mode_enable">Ativar modo servidor</string>
@@ -392,7 +392,6 @@
     <string name="avf_net_workaround_failed">Uma etapa de compatibilidade necessária para a rede AVF falhou neste dispositivo. O Linux pode iniciar sem acesso à rede. Se isso acontecer, mude o backend para QEMU.</string>
     <string name="backend_uml_experimental">UML (experimental)</string>
     <string name="backend_uml_avf_better_note">Este dispositivo suporta AVF, que possui aceleração por hardware e é mais rápido que o UML.</string>
-    <string name="usb_not_available_on_uml">Indisponível no backend UML. O QEMU oferece suporte, assim como o AVF em versões mais recentes do Android.</string>
     <string name="uml_try_again">Tentar UML novamente</string>
     <string name="uml_retry_vm_active">Pare a VM primeiro e tente o UML novamente.</string>
     <string name="uml_status_label">UML (modo de usuário)</string>
