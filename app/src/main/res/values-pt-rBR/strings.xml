@@ -1,0 +1,401 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Podroid - Rootless Podman for Android
+  Copyright (C) 2024-2026 Podroid contributors
+-->
+<resources>
+    <string name="app_name">Podroid</string>
+
+    <!-- VM Status -->
+    <string name="vm_status">Status da VM</string>
+    <string name="status_starting">Iniciando</string>
+    <string name="status_running">Em execução</string>
+    <string name="status_stopped">Parada</string>
+    <string name="status_idle">Ociosa</string>
+    <string name="status_stopping">Desligando…</string>
+    <string name="stopping_vm">Parando a VM…</string>
+    <string name="stopping_action">Parando…</string>
+
+    <!-- Network -->
+    <string name="network">Rede</string>
+    <string name="phone_ip">IP do telefone</string>
+    <string name="phone_ip_also">Também em %1$s</string>
+    <string name="ssh">SSH</string>
+    <string name="port_forwards">Redirecionamento de portas</string>
+
+    <!-- Last Session -->
+    <string name="last_session">Última sessão</string>
+    <string name="booted_in">Iniciada em</string>
+    <string name="build">Compilação</string>
+
+    <!-- Actions -->
+    <string name="settings">Configurações</string>
+    <string name="open_terminal">Abrir Terminal</string>
+    <string name="restart">Reiniciar</string>
+    <string name="stop">Parar</string>
+    <string name="start_vm">Iniciar VM</string>
+    <string name="download">Baixar</string>
+    <string name="later">Mais tarde</string>
+    <string name="dismiss">Dispensar</string>
+    <string name="back">Voltar</string>
+    <string name="continue_label">Continuar</string>
+    <string name="get_started">Começar</string>
+    <string name="not_now">Agora não</string>
+
+    <!-- Storage -->
+    <string name="persistent_storage">Armazenamento persistente</string>
+    <string name="storage_description">Armazenamento para pacotes instalados, imagens de contêiner e seus arquivos. Você pode aumentá-lo depois nas Configurações, mas não é possível reduzi-lo.</string>
+
+    <!-- VM Config -->
+    <string name="configure_vm">Configure sua VM</string>
+    <string name="vm_config_description">Padrões ajustados para desempenho e bateria. Altere a qualquer momento nas Configurações.</string>
+    <string name="resources">Recursos</string>
+    <string name="cpu_cores">Núcleos de CPU</string>
+    <string name="cpu_cores_hint">Mais nem sempre é mais rápido: no backend QEMU (TCG), 8 núcleos apresentaram desempenho menor que 4. O AVF escala normalmente.</string>
+    <string name="storage_grow_hint">O armazenamento pode ser aumentado depois, mas nunca reduzido. Um tamanho maior entra em vigor na próxima inicialização da VM.</string>
+    <string name="ram_label">RAM</string>
+    <string name="network_label">Rede</string>
+    <string name="ssh_access">Acesso SSH</string>
+    <string name="ssh_password_hint">ssh root@&lt;ip-do-telefone&gt; -p 9922   (senha: podroid)</string>
+    <string name="load_balance">Balanceamento de carga</string>
+    <string name="load_balance_description">Ajusta automaticamente CPU, RAM, armazenamento e largura de banda para este dispositivo.</string>
+    <string name="load_balance_resources_hint">Definido automaticamente pelo balanceamento de carga. Desative-o na etapa anterior para escolher manualmente.</string>
+    <string name="bandwidth_limit">Limite de largura de banda</string>
+    <string name="bandwidth_unlimited">Ilimitada</string>
+
+    <!-- Storage Access -->
+    <string name="downloads_sharing">Compartilhamento de Downloads</string>
+    <string name="storage_access_description">Opcional. Monta a pasta Downloads do Android dentro da VM via virtio-9p.</string>
+    <string name="enable_downloads_sharing">Ativar compartilhamento de Downloads</string>
+    <string name="grant_storage_access">Conceder acesso ao armazenamento</string>
+    <string name="requires_android_11">Neste dispositivo, o compartilhamento exige a permissão de armazenamento concedida abaixo (o Android 11+ usa acesso a todos os arquivos).</string>
+    <string name="storage_access_warning">Aviso: em alguns dispositivos isso pode travar a VM. Desative se a inicialização falhar.</string>
+
+    <!-- Settings Sections -->
+    <string name="appearance">Aparência</string>
+    <string name="dark_theme">Tema escuro</string>
+    <string name="dynamic_color">Cor dinâmica (Material You)</string>
+    <string name="vm_resources">Recursos da VM</string>
+    <string name="stop_vm_to_change">Pare a VM para alterar estas configurações.</string>
+    <string name="storage">Armazenamento</string>
+    <string name="autostart_on_boot">Iniciar VM na inicialização</string>
+    <string name="autostart_on_boot_desc">Inicia a VM automaticamente após o telefone ligar. Aplicativos de automação também podem acioná-la com as intents com.excp.podroid.action.START_VM e STOP_VM.</string>
+    <string name="reset_vm">Redefinir VM (apaga todos os dados)</string>
+    <string name="reset_vm_description">Redefinir todo o aplicativo?</string>
+    <string name="reset_vm_text">Isso apagará TODOS os dados do aplicativo, incluindo o armazenamento da VM, configurações e regras de portas. O aplicativo será fechado e voltará ao estado recém-instalado.</string>
+    <string name="reset_everything">Redefinir tudo</string>
+    <string name="cancel">Cancelar</string>
+    <string name="advanced">Avançado</string>
+    <string name="hide_advanced">Ocultar avançado</string>
+    <string name="show_advanced">Mostrar avançado</string>
+    <string name="backend">Backend</string>
+    <string name="auto">Automático</string>
+    <string name="avf_kvm">AVF (KVM)</string>
+    <string name="qemu_tcg">QEMU (TCG)</string>
+    <string name="extra_qemu_args">Argumentos extras do QEMU</string>
+    <string name="extra_kernel_cmdline">Linha de comando extra do kernel</string>
+    <string name="kernel_cmdline_helper">Anexado após console=ttyAMA0 — controla escalonador, mitigações, nível de log, etc.</string>
+    <string name="qemu_args_helper">-cpu, -accel, -object, -device, -overcommit, etc. Separados por espaço.</string>
+    <string name="reset_field_confirm_title">Redefinir %1$s?</string>
+    <string name="reset_field_confirm_body">Isso limpa sua personalização e restaura o valor padrão.</string>
+    <string name="about">Sobre</string>
+    <string name="architecture">Arquitetura</string>
+    <string name="linux_distro">Distribuição Linux</string>
+    <string name="documentation">Documentação</string>
+    <string name="export_diagnostic_log">Exportar log de diagnóstico</string>
+    <string name="avf_diagnostic">Diagnóstico AVF (pKVM)</string>
+    <string name="running_avf_diagnostic">Executando diagnóstico AVF…</string>
+    <string name="probing_avf">Verificando…</string>
+    <string name="export_diagnostic_subject">Log de Diagnóstico do Podroid</string>
+    <string name="export_diagnostic_chooser">Compartilhar log de diagnóstico</string>
+    <string name="export_diagnostic_failed">Falha na exportação: %1$s</string>
+    <string name="unknown_error">erro desconhecido</string>
+    <string name="verbose_avf_logging">Log detalhado do AVF</string>
+    <string name="close">Fechar</string>
+    <string name="add_port_forward">Adicionar redirecionamento de porta</string>
+    <string name="android_port">Porta do Android</string>
+    <string name="vm_port">Porta da VM</string>
+    <string name="e_g_8080">ex.: 8080</string>
+    <string name="e_g_80">ex.: 80</string>
+    <string name="tcp">TCP</string>
+    <string name="udp">UDP</string>
+    <string name="both">Ambos</string>
+    <string name="enter_valid_ports">Insira números de porta válidos (1–65535)</string>
+    <string name="port_already_forwarded">A porta %1$d (%2$s) já está redirecionada</string>
+    <string name="port_reserved">A porta %1$d é reservada para o desktop integrado do app</string>
+    <string name="port_forward_table_full">Limite de %1$d redirecionamentos de porta atingido. Remova um primeiro.</string>
+    <string name="port_forward_partial_add">Porta %1$d: %2$s não pôde ser adicionada, o limite de redirecionamento de portas foi atingido.</string>
+    <string name="reset">Redefinir</string>
+    <string name="remove">Remover</string>
+    <string name="port_forward_purpose_ssh">SSH</string>
+    <string name="port_forward_purpose_ssh_off">SSH (desativado)</string>
+    <string name="port_forward_purpose_vnc">Desktop, apenas neste telefone</string>
+    <string name="port_forward_purpose_audio">Áudio do desktop, apenas neste telefone</string>
+    <string name="port_forwards_count">Redirecionamentos de porta (%1$d)</string>
+    <string name="port_forwards_clean">Limpar tudo</string>
+    <string name="port_forwards_clean_confirm_title">Remover todos os redirecionamentos de porta?</string>
+    <string name="port_forwards_clean_confirm_body">Isso remove todas as %1$d regras de redirecionamento. Os redirecionamentos próprios do Podroid (SSH, tela, áudio) não são afetados.</string>
+    <string name="port_forwards_clean_confirm_btn">Remover tudo</string>
+    <string name="none">Nenhum</string>
+    <string name="active">ativo</string>
+    <string name="off">Desativado</string>
+    <string name="on">Ativado</string>
+
+    <!-- Status monitor -->
+    <string name="status_page_title">Status</string>
+    <string name="status_tab_phone">Telefone</string>
+    <string name="status_tab_vm">VM</string>
+    <string name="status_phone_section">Telefone</string>
+    <string name="status_vm_section">Máquina virtual</string>
+    <string name="status_phone_details">Detalhes</string>
+    <string name="status_vm_details">Detalhes</string>
+    <string name="status_load_average">Carga média (1 / 5 / 15 min)</string>
+    <string name="status_vm_ram_allocated">RAM da VM (alocada)</string>
+    <string name="status_emulator_rss">Emulador usando %1$s</string>
+    <string name="status_vm_disk">Imagem de disco da VM</string>
+    <string name="status_unavailable">—</string>
+    <string name="status_error">Erro</string>
+    <string name="status_live_badge">AO VIVO</string>
+    <string name="status_live_hint">2 atualizações por segundo</string>
+    <string name="status_chart_window">Último ~1 min</string>
+    <string name="status_resource_phone">Telefone</string>
+    <string name="status_resource_vm">VM do Podroid</string>
+    <string name="status_metric_phone_cpu">CPU (média)</string>
+    <string name="status_metric_phone_ram">Memória (telefone)</string>
+    <string name="status_metric_phone_storage">Armazenamento (telefone)</string>
+    <string name="status_metric_network">Rede (total)</string>
+    <string name="status_metric_network_in">Entrada de rede</string>
+    <string name="status_metric_network_out">Saída de rede</string>
+    <string name="status_metric_vm_cpu">CPU (média)</string>
+    <string name="status_metric_vm_memory">Memória (emulador)</string>
+    <string name="status_metric_vm_disk">Bytes de disco (total)</string>
+    <string name="status_metric_vm_disk_activity">Atividade de disco</string>
+    <string name="status_metric_vm_availability">Disponibilidade da VM</string>
+    <string name="status_metric_cpu_legend">Uso de CPU (méd.)</string>
+    <string name="status_metric_memory_legend">RSS do emulador</string>
+    <string name="status_metric_disk_write_legend">Crescimento do disco</string>
+    <string name="status_metric_availability_legend">Disponibilidade da VM (méd.)</string>
+    <string name="status_vm_load_graph_title">Carga de CPU da VM</string>
+    <string name="status_vm_load_collecting">Coletando amostras…</string>
+    <string name="status_vm_load_stopped">A VM não está em execução</string>
+    <string name="status_vm_load_avf_only">O gráfico de carga fica disponível no backend QEMU enquanto a VM está em execução</string>
+    <string name="status_vm_load_graph_hint">Monitora o uso de CPU do processo do emulador no seu telefone, normalizado para os núcleos alocados da VM.</string>
+    <string name="status_vm_load_axis" formatted="false">Últimos ~2 min · 0% (ocioso) → 100% (todos os núcleos da VM ocupados)</string>
+
+    <!-- Container backup -->
+    <string name="container_backup_title">Backup de contêineres</string>
+    <string name="container_backup_settings_subtitle">Exportar contêineres e imagens</string>
+    <string name="container_backup_description">Exporte contêineres Podman ou salve imagens em arquivos tar. Execute os comandos copiados no terminal dentro da VM.</string>
+    <string name="container_backup_location">Local do backup</string>
+    <string name="container_backup_guest_path">Caminho na VM</string>
+    <string name="container_backup_phone_path">No telefone (Downloads)</string>
+    <string name="container_backup_phone_path_value">Download/Podroid/backups</string>
+    <string name="container_backup_downloads_hint">Ative o compartilhamento de Downloads nas Configurações para que os backups apareçam no seu telefone.</string>
+    <string name="container_backup_export">Exportar contêiner</string>
+    <string name="container_backup_vm_stopped">Inicie a VM antes de executar comandos de backup.</string>
+    <string name="container_backup_container_name">Nome do contêiner</string>
+    <string name="container_backup_copy_export">Copiar comando de exportação</string>
+    <string name="container_backup_save_image">Salvar imagem</string>
+    <string name="container_backup_image_ref">Referência da imagem</string>
+    <string name="container_backup_image_placeholder">docker.io/library/nginx:latest</string>
+    <string name="container_backup_copy_save">Copiar comando para salvar</string>
+    <string name="container_backup_tools">Ferramentas</string>
+    <string name="container_backup_copy_list">Copiar comando de listagem</string>
+    <string name="container_backup_copy_all">Copiar comando de backup total</string>
+    <string name="container_backup_terminal_hint">Cole no terminal do Podroid. O podroid-backup já vem incluído nas imagens mais recentes; imagens antigas usam podman export automaticamente.</string>
+    <string name="container_backup_on_phone">Backups no telefone</string>
+    <string name="container_backup_refresh">Atualizar lista</string>
+    <string name="container_backup_none">Nenhum arquivo de backup encontrado em Downloads/Podroid/backups ainda.</string>
+    <string name="container_backup_list_error">Não foi possível ler a pasta de backups. Tente atualizar.</string>
+    <string name="container_backup_copied">Comando copiado</string>
+
+    <!-- Home -->
+    <string name="home_containers_created">Contêineres criados</string>
+    <string name="home_containers_count">%1$d</string>
+    <string name="home_containers_unknown">—</string>
+    <string name="home_action_backup">Backup</string>
+    <string name="home_action_status">Status</string>
+
+    <string name="up">Ativa há</string>
+    <string name="uptime_hours_minutes">%1$dh %2$dm</string>
+    <string name="uptime_minutes_seconds">%1$dm %2$ds</string>
+    <string name="uptime_seconds">%1$ds</string>
+
+    <!-- AVF Hint -->
+    <string name="avf_available">AVF (KVM) disponível neste dispositivo</string>
+    <string name="avf_hint_needs_pc">Requer um PC com adb ou o app Shizuku para concessão no dispositivo. Execute uma vez:</string>
+    <string name="avf_grant_commands">adb shell pm grant com.excp.podroid \\\n  android.permission.MANAGE_VIRTUAL_MACHINE\nadb shell pm grant com.excp.podroid \\\n  android.permission.USE_CUSTOM_VIRTUAL_MACHINE</string>
+
+    <!-- Backend fallback (#66): AVF was forced but this device can't run it -->
+    <string name="backend_fallback_suffix">" - AVF indisponível, usando QEMU"</string>
+    <string name="backend_avf_unavailable">O AVF não está disponível neste dispositivo: %1$s</string>
+    <string name="backend_fallback_banner">O AVF foi selecionado, mas está indisponível neste dispositivo. A VM está rodando no QEMU (emulação por software).</string>
+    <string name="backend_fallback_reason_feature">o recurso de framework de virtualização não está presente</string>
+    <string name="backend_fallback_reason_permissions">as permissões necessárias não foram concedidas</string>
+    <string name="backend_fallback_reason_service">o serviço do sistema está inacessível</string>
+    <string name="backend_fallback_reason_protected_only">este dispositivo suporta apenas máquinas virtuais protegidas</string>
+    <string name="backend_fallback_reason_network">O serviço de virtualização deste dispositivo está com a rede desativada, então o Podroid usa o QEMU para manter a VM online.</string>
+    <string name="backend_fallback_reason_uml_probe">O UML não passou no teste de compatibilidade neste dispositivo.</string>
+    <string name="backend_fallback_reason_uml_demoted">O UML parou de funcionar neste dispositivo e foi desativado até a próxima atualização.</string>
+
+    <!-- UML backend -->
+    <string name="uml_router_stopped">O roteador de rede UML parou, então a VM foi desligada.</string>
+    <string name="uml_exited_code">O UML encerrou com o código %1$d</string>
+    <string name="uml_crashed">O UML travou (%1$s)</string>
+    <string name="uml_binaries_missing">Binários do UML não encontrados.</string>
+    <string name="uml_unsupported_page_size">O UML não possui kernel para páginas de memória de %1$d bytes deste dispositivo.</string>
+    <string name="uml_sockets_timeout">O UML falhou ao criar soquetes em %1$d s</string>
+    <string name="uml_tmpdir_failed">Não foi possível criar o diretório de trabalho do UML.</string>
+    <string name="uml_disk_prepare_failed">Não foi possível preparar a imagem de disco da VM.</string>
+    <string name="uml_unknown_error">Erro desconhecido</string>
+    <string name="uml_boot_timeout">O UML não concluiu a inicialização em %1$d s.</string>
+    <string name="uml_probe_stage">Testando UML neste dispositivo...</string>
+    <string name="uml_fallback_notice">O UML falhou neste dispositivo, então a VM foi reiniciada em %1$s. Você pode tentar o UML novamente nas Configurações.</string>
+    <string name="uml_tree_survived">Os processos do UML não encerraram, então a VM não foi reiniciada em outro backend para proteger a imagem de disco. Feche o Podroid e tente novamente.</string>
+    <string name="uml_backend_failed">O Podroid não conseguiu preparar o backend UML nem alternar para outro. Os detalhes estão na exportação de diagnóstico. Inicie a VM novamente para tentar de novo.</string>
+
+    <!-- Permissions -->
+    <string name="permissions">Permissões</string>
+    <string name="permissions_description">O Podroid precisa destas permissões para executar a VM com estabilidade.</string>
+    <string name="permissions_needed">Permissões necessárias</string>
+    <string name="perm_notifications_title">Notificações</string>
+    <string name="perm_notifications_why">Mostra o estado da VM e permite pará-la pela barra de notificações.</string>
+    <string name="perm_battery_title">Segundo plano sem restrições</string>
+    <string name="perm_battery_why">Mantém a VM em execução quando o aplicativo está em segundo plano.</string>
+    <string name="perm_grant">Conceder</string>
+    <string name="perm_granted">Concedida</string>
+
+    <!-- Setup Steps -->
+    <string name="step_1_of_5">Etapa 1 de 5</string>
+    <string name="step_2_of_5">Etapa 2 de 5</string>
+    <string name="step_3_of_5">Etapa 3 de 5</string>
+    <string name="step_4_of_5">Etapa 4 de 5</string>
+    <string name="step_5_of_5">Etapa 5 de 5</string>
+
+    <!-- Dialogs -->
+    <string name="update_available">Atualização disponível</string>
+    <string name="version_available">A versão %1$s está disponível. Você tem a %2$s.</string>
+    <string name="update_open_failed">Não foi possível abrir a página de download. Nenhum navegador disponível?</string>
+
+    <!-- Language -->
+    <string name="language_label">Idioma</string>
+    <string name="system_default">Padrão do sistema</string>
+    <string name="language_zh">中文 (Chinese)</string>
+    <string name="language_en">English</string>
+    <string name="language_pt">Português (Brasil)</string>
+
+    <!-- Error -->
+    <string name="error_title">Erro</string>
+    <string name="asset_extraction_failed">Não foi possível extrair os arquivos da VM. Libere algum espaço de armazenamento e reinicie o aplicativo.</string>
+    <string name="try_again">Tentar novamente</string>
+
+    <!-- Sharing -->
+    <string name="sharing">Compartilhamento</string>
+
+    <!-- Terminal -->
+    <string name="paste_text">Colar</string>
+    <string name="copy_text">Copiar</string>
+    <string name="text_selection_more">Mais…</string>
+    <string name="terminal_title">Terminal</string>
+    <string name="vm_not_running_hint">Inicie a VM na tela inicial primeiro.</string>
+    <string name="back_to_home">Voltar ao início</string>
+    <string name="terminal_disconnected_tap_retry">Desconectado. Toque para reconectar.</string>
+
+    <!-- Terminal Quick Settings -->
+    <string name="display_section">Tela</string>
+    <string name="size_label">Tamanho</string>
+    <string name="theme_with_value">Tema · %1$s</string>
+    <string name="font_with_value">Fonte · %1$s</string>
+    <string name="input_section">Entrada</string>
+    <string name="extra_keys">Teclas extras</string>
+    <string name="haptics">Retorno tátil</string>
+    <string name="color_themes">Temas de cores</string>
+    <string name="fonts">Fontes</string>
+    <string name="import_label">Importar</string>
+    <string name="paste_url">Colar URL</string>
+    <string name="add_btn">+ Adicionar</string>
+    <string name="remove_font_question">Remover fonte?</string>
+    <string name="remove_theme_question">Remover tema?</string>
+    <string name="item_will_be_deleted">"%1$s" será excluído.</string>
+    <string name="delete_label">Excluir</string>
+    <string name="search_n_items">Buscar %1$d</string>
+    <string name="import_theme">Importar tema</string>
+    <string name="import_theme_hint">Cole uma URL de tema do terminalcolors.com.</string>
+    <string name="import_theme_error">Não foi possível importar — verifique a URL.</string>
+    <string name="importing">Importando…</string>
+
+    <!-- X11 -->
+    <string name="x11_title">X11</string>
+    <string name="x11_open">Abrir desktop X11</string>
+    <string name="x11_connecting">Conectando ao servidor X11...</string>
+    <string name="x11_not_ready">Servidor X11 não está pronto — a VM ainda está iniciando?</string>
+    <string name="fullscreen">Tela cheia</string>
+    <string name="keyboard">Teclado</string>
+    <string name="terminal">Terminal</string>
+    <string name="resolution">Resolução</string>
+    <string name="match_viewport">Ajustar à janela</string>
+    <string name="preset">Predefinição</string>
+    <string name="custom_resolution">Personalizada</string>
+    <string name="res_720p">720p</string>
+    <string name="res_900p">900p</string>
+    <string name="res_1080p">1080p</string>
+    <string name="res_1440p">1440p</string>
+    <string name="x11_render_scale">Escala de renderização</string>
+    <string name="x11_render_scale_hint">Menor é mais rápido. O desktop é redimensionado para caber na tela.</string>
+    <string name="rotation">Rotação</string>
+    <string name="auto_rotation">Automática</string>
+    <string name="landscape">Paisagem</string>
+    <string name="portrait">Retrato</string>
+    <string name="touch">Toque</string>
+    <string name="direct_touch">Toque direto</string>
+    <string name="trackpad">Trackpad</string>
+    <string name="pointer_speed">Velocidade do ponteiro</string>
+    <string name="pointer_acceleration">Aceleração do ponteiro</string>
+    <string name="display">Exibição</string>
+    <string name="show_extra_keys">Mostrar teclas extras</string>
+    <string name="start_fullscreen">Iniciar em tela cheia</string>
+    <string name="server_dpi">DPI do servidor</string>
+    <string name="applies_on_next_vm_start">Aplica-se na próxima inicialização da VM</string>
+    <string name="width">Largura</string>
+    <string name="height">Altura</string>
+
+    <!-- Misc -->
+    <string name="add">Adicionar</string>
+    <string name="version_label">Versão</string>
+    <string name="qemu_label">QEMU</string>
+    <string name="stop_vm_before_edit">Pare a VM antes de editar — as alterações são aplicadas na próxima inicialização.</string>
+
+    <!-- USB Passthrough -->
+    <string name="usb_passthrough">Passagem USB (Passthrough)</string>
+    <string name="usb_passthrough_description">Opcional. Conecte dispositivos USB externos (Wi-Fi, armazenamento, serial, etc.) à VM em tempo real.</string>
+    <string name="enable_usb_passthrough">Ativar passagem USB</string>
+    <string name="usb_devices_section">Dispositivos</string>
+    <string name="usb_passthrough_available">Cada dispositivo solicita permissão ao ser conectado. Teclados, mouses, trackpads e telas sensíveis ao toque permanecem no telefone. Adiciona um controlador USB à VM, o que gera uma pequena sobrecarga de emulação, portanto deixe desativado se não precisar. Você pode alterar isso depois nas Configurações.</string>
+    <string name="usb_passthrough_unavailable">Indisponível neste backend: a passagem USB exige o soquete de controle do QEMU, que o backend AVF não fornece. Você pode alterar isso depois nas Configurações.</string>
+    <string name="usb_passthrough_settings_label">Passagem USB</string>
+    <string name="usb_passthrough_settings_description_available">Conecta dispositivos USB externos (Wi-Fi, armazenamento, serial, etc.) à VM em tempo real. Cada dispositivo pede permissão ao ser conectado; teclados, mouses e outros dispositivos de entrada permanecem no telefone. Adiciona um controlador USB na inicialização, portanto reinicie a VM para aplicar.</string>
+    <string name="usb_passthrough_settings_description_unavailable">Indisponível no backend %1$s: a passagem USB usa o soquete de controle QMP do QEMU, que o backend AVF não fornece.</string>
+    <string name="server_mode">Modo servidor</string>
+    <string name="server_mode_desc">Mantém a VM em execução com a tela apagada para economizar energia. O aplicativo permanece em primeiro plano para que a VM nunca seja interrompida. Para sair, pressione e segure em qualquer lugar por 3 segundos.</string>
+    <string name="server_mode_enable">Ativar modo servidor</string>
+    <string name="server_mode_exit_hint">Segure por 3 segundos para sair</string>
+
+    <!-- AVF Boot Failure -->
+    <string name="avf_boot_failed_try_one_core">O AVF falhou ao iniciar neste dispositivo. Tente definir os núcleos de CPU para 1 ou mude o backend para QEMU.</string>
+    <string name="avf_boot_failed_switch_qemu">O AVF não conseguiu iniciar neste dispositivo. Mude o backend para QEMU.</string>
+    <string name="avf_action_use_one_core">Usar 1 núcleo</string>
+    <string name="avf_action_switch_qemu">Mudar para QEMU</string>
+    <string name="avf_action_retry">Tentar novamente</string>
+    <string name="avf_net_workaround_failed">Uma etapa de compatibilidade necessária para a rede AVF falhou neste dispositivo. O Linux pode iniciar sem acesso à rede. Se isso acontecer, mude o backend para QEMU.</string>
+    <string name="backend_uml_experimental">UML (experimental)</string>
+    <string name="backend_uml_avf_better_note">Este dispositivo suporta AVF, que possui aceleração por hardware e é mais rápido que o UML.</string>
+    <string name="usb_not_available_on_uml">Indisponível no backend UML: a passagem USB exige o backend QEMU.</string>
+    <string name="uml_try_again">Tentar UML novamente</string>
+    <string name="uml_retry_vm_active">Pare a VM primeiro e tente o UML novamente.</string>
+    <string name="uml_status_label">UML (modo de usuário)</string>
+    <string name="backend_fallback_suffix_uml">" - UML indisponível"</string>
+    <string name="qemu_extra_args_qemu_only">Argumentos extras do QEMU (apenas QEMU)</string>
+    <string name="uml_reason_detail">Motivo: %1$s</string>
+    <string name="uml_diag_status">Status do UML: %1$s</string>
+    <string name="uml_diag_status_reason">Status do UML: %1$s (%2$s)</string>
+</resources>
