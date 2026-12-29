@@ -141,6 +141,7 @@ RUN printf '%s\n' \
     'CONFIG_ANDROID_BINDERFS=y' \
     'CONFIG_ANDROID_BINDER_DEVICES="binder,hwbinder,vndbinder"' \
     'CONFIG_PSI=y' \
+    '# CONFIG_ARM64_HAFT is not set' \
     > /tmp/forced_builtin.config
 RUN cd linux-${KERNEL_VERSION} \
     && make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- defconfig \
@@ -176,6 +177,9 @@ RUN cd linux-${KERNEL_VERSION} \
                || { echo "FATAL: CONFIG_${opt} is not =y after merge" >&2; \
                     grep "CONFIG_${opt}" .config >&2; exit 1; }; \
        done \
+    && if grep -q '^CONFIG_ARM64_HAFT=y' .config; then \
+           echo 'FATAL: CONFIG_ARM64_HAFT is on; it freezes Dimensity 9500 hosts under AVF' >&2; exit 1; \
+       fi \
     && echo "=== all critical options are built-in ===" \
     && make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- -j$(nproc) Image.gz modules
 
