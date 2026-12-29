@@ -6,6 +6,7 @@
 package com.excp.podroid.ui.theme
 
 import android.content.Context
+import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.platform.LocalContext
@@ -32,7 +33,6 @@ object PodroidTokens {
         val Chip   = 4.dp
         val Button = 8.dp
         val Card   = 12.dp
-        val Sheet  = 20.dp
     }
 
     object TypeSize {
@@ -48,18 +48,27 @@ object PodroidTokens {
     val Amber      = PodroidAmber
     val Red        = PodroidRed
 
+    private const val TAG = "PodroidTokens"
+
     @Volatile private var interFamily: FontFamily? = null
 
     fun interFamily(context: Context): FontFamily {
         interFamily?.let { return it }
         synchronized(this) {
             interFamily?.let { return it }
-            val regular  = extractAsset(context, "ui-fonts/Inter-Regular.ttf")
-            val semiBold = extractAsset(context, "ui-fonts/Inter-SemiBold.ttf")
-            val fam = FontFamily(
-                Font(regular,  FontWeight.Normal),
-                Font(semiBold, FontWeight.SemiBold),
-            )
+            val fam = try {
+                val regular  = extractAsset(context, "ui-fonts/Inter-Regular.ttf")
+                val semiBold = extractAsset(context, "ui-fonts/Inter-SemiBold.ttf")
+                FontFamily(
+                    Font(regular,  FontWeight.Normal),
+                    Font(semiBold, FontWeight.SemiBold),
+                )
+            } catch (e: java.io.IOException) {
+                // Storage full or unwritable: use the system font for this process
+                // rather than crash at launch. The next launch retries the copy.
+                Log.w(TAG, "Inter font extraction failed, using system sans-serif", e)
+                FontFamily.SansSerif
+            }
             interFamily = fam
             return fam
         }
@@ -71,8 +80,12 @@ object PodroidTokens {
         monoFamily?.let { return it }
         synchronized(this) {
             monoFamily?.let { return it }
-            val mono = extractAsset(context, "fonts/JetBrains-Mono.ttf")
-            val fam = FontFamily(Font(mono, FontWeight.Normal))
+            val fam = try {
+                FontFamily(Font(extractAsset(context, "fonts/JetBrains-Mono.ttf"), FontWeight.Normal))
+            } catch (e: java.io.IOException) {
+                Log.w(TAG, "JetBrains Mono extraction failed, using system monospace", e)
+                FontFamily.Monospace
+            }
             monoFamily = fam
             return fam
         }

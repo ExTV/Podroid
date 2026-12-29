@@ -193,10 +193,4 @@ object HostMetrics {
 
     fun formatMb(mb: Long): String =
         if (mb >= 1024) "${mb / 1024} GB" else "$mb MB"
-
-    fun percent(used: Long, total: Long): Float =
-        if (total <= 0) 0f else (used.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-
-    fun percent(used: Double, total: Double): Float =
-        if (total <= 0.0) 0f else (used / total).toFloat().coerceIn(0f, 1f)
 }

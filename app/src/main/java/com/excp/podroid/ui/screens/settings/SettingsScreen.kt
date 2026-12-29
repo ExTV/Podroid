@@ -1,13 +1,12 @@
 package com.excp.podroid.ui.screens.settings
 
-import android.content.Intent
+import android.app.Activity
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.Environment
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -80,6 +80,9 @@ import com.excp.podroid.engine.uml.UmlInfo
 import com.excp.podroid.engine.uml.umlRetryOffered
 import com.excp.podroid.service.PodroidService
 import com.excp.podroid.x11.X11Constants
+import com.excp.podroid.util.AppPermissions
+import com.excp.podroid.util.openAllFilesAccessSettings
+import com.excp.podroid.util.openAppDetailsSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
@@ -160,7 +163,8 @@ fun SettingsScreen(
             avfRunning = true
             avfReportText = ctx.getString(R.string.probing_avf)
             avfScope.launch {
-                val probe = AvfDiagnostics.probe(ctx)
+                // probe() reaches the virtualization service over binder.
+                val probe = withContext(Dispatchers.IO) { AvfDiagnostics.probe(ctx) }
                 val smoke = if (probe.featureSupported && probe.managePermissionGranted) {
                     withContext(Dispatchers.IO) { AvfDiagnostics.runSmokeTest(ctx) }
                 } else null
@@ -232,6 +236,10 @@ fun SettingsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    // The default Scaffold contentWindowInsets leave out the
+                    // IME, so pad for it before scrolling (edge-to-edge does not
+                    // resize the window) to keep the advanced fields reachable.
+                    .imePadding()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = PodroidTokens.Spacing.XL),
             ) {
@@ -934,23 +942,28 @@ private fun DownloadsSharingRow(
 ) {
     val context = LocalContext.current
     val canManageAllFiles = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
-    val writeStoragePermLauncher = rememberLauncherForActivityResult(RequestPermission()) { _ -> }
-
-    @androidx.annotation.RequiresApi(Build.VERSION_CODES.R)
-    fun openAllFilesAccessSettings() {
-        context.startActivity(
-            Intent(
-                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                Uri.parse("package:${context.packageName}"),
-            )
-        )
+    // Pre-Android-11: a denial turns the share back off (the VM would boot
+    // without it otherwise), and a permanent denial sends the user to the app
+    // details screen, the only place left to grant it.
+    val writeStoragePermLauncher = rememberLauncherForActivityResult(RequestPermission()) { granted ->
+        if (!granted) {
+            onToggle(false)
+            val activity = context as? Activity
+            if (activity != null &&
+                !ActivityCompat.shouldShowRequestPermissionRationale(
+                    activity, android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+                )
+            ) {
+                AppPermissions.openAppDetailsSettings(context)
+            }
+        }
     }
 
     fun toggleDownloadsSharing(checked: Boolean) {
         onToggle(checked)
         if (checked) {
             if (canManageAllFiles && !Environment.isExternalStorageManager()) {
-                openAllFilesAccessSettings()
+                AppPermissions.openAllFilesAccessSettings(context)
             } else if (!canManageAllFiles &&
                 ContextCompat.checkSelfPermission(
                     context, android.Manifest.permission.WRITE_EXTERNAL_STORAGE

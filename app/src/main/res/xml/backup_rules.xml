@@ -1,13 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
-   See https://developer.android.com/guide/topics/data/autobackup
-   for details.
-   Note: This file is ignored for devices older than API 31
-   See https://developer.android.com/about/versions/12/backup-restore
+   Auto Backup rules for Android 6 to 11 (Android 12+ reads data_extraction_rules.xml;
+   keep the two exclude lists identical).
+   Backed up: settings (files/datastore, files/podroid_lang_cache) and imported terminal
+   fonts and themes (external files dir). Excluded: the VM disk, every asset extracted
+   from the APK (re-extracted on launch), runtime sockets, logs, and UML/AVF runtime state.
+   cacheDir is never backed up by Android, so it needs no rule.
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <!-- VM disk -->
+    <exclude domain="file" path="storage.img" />
+    <!-- Assets extracted by PodroidApplication and the theme -->
+    <exclude domain="file" path=".assets_stamp" />
+    <exclude domain="file" path="vmlinuz-virt" />
+    <exclude domain="file" path="vmlinuz-virt.raw" />
+    <exclude domain="file" path="initrd.img" />
+    <exclude domain="file" path="alpine-rootfs.squashfs" />
+    <exclude domain="file" path="efi-virtio.rom" />
+    <exclude domain="file" path="keymaps" />
+    <exclude domain="file" path="fonts" />
+    <exclude domain="file" path="ui-fonts" />
+    <!-- Runtime sockets (QEMU, UML, AVF) -->
+    <exclude domain="file" path="serial.sock" />
+    <exclude domain="file" path="terminal.sock" />
+    <exclude domain="file" path="ctrl.sock" />
+    <exclude domain="file" path="host.sock" />
+    <exclude domain="file" path="qmp.sock" />
+    <exclude domain="file" path="avf-terminal.sock" />
+    <!-- Logs -->
+    <exclude domain="file" path="console.log" />
+    <exclude domain="file" path="log.txt" />
+    <!-- UML runtime -->
+    <exclude domain="file" path="uml-tmp" />
+    <exclude domain="file" path="uml-probe" />
+    <exclude domain="file" path="uml-hostfs-disabled" />
+    <!-- AVF virtual machine instance (data/vm), bound to this device -->
+    <exclude domain="root" path="vm" />
 </full-backup-content>

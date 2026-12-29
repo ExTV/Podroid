@@ -141,11 +141,16 @@ class PodroidService : Service() {
                 }
                 // Always (re-)assert foreground within the start window — required
                 // even on a redundant ACTION_START so the system doesn't fault us
-                // for not calling startForeground.
+                // for not calling startForeground. Show the current state: on a
+                // repeated start of a running VM the state flows do not re-emit,
+                // so nothing would correct a "Starting VM..." text afterwards.
                 ServiceCompat.startForeground(
                     this,
                     NOTIFICATION_ID,
-                    buildNotification("Starting VM..."),
+                    buildNotification(
+                        statusText(engine.state.value, engine.bootStage.value)
+                            ?: localizedString(R.string.notif_vm_starting)
+                    ),
                     fgType,
                 )
                 // De-dup: if the VM is already active, do NOT re-acquire/relaunch.
@@ -279,13 +284,23 @@ class PodroidService : Service() {
     private suspend fun observeStateForNotification() {
         combine(engine.state, engine.bootStage) { state, stage -> state to stage }
             .collect { (state, stage) ->
-                when (state) {
-                    is VmState.Running  -> updateNotification("VM is running")
-                    is VmState.Starting -> updateNotification(stage.ifEmpty { "Starting VM..." })
-                    else -> {} // Terminal states handled by the shutdown observer
-                }
+                // Terminal states are handled by the shutdown observer.
+                statusText(state, stage)?.let { updateNotification(it) }
             }
     }
+
+    /** Notification text for an active VM, or null for any other state. */
+    private fun statusText(state: VmState, stage: String): String? = when (state) {
+        is VmState.Running  -> localizedString(R.string.notif_vm_running)
+        is VmState.Starting -> stage.ifEmpty { localizedString(R.string.notif_vm_starting) }
+        else -> null
+    }
+
+    /** Resolves [id] in the app's chosen language, which the service context does not carry. */
+    private fun localizedString(id: Int): String =
+        com.excp.podroid.data.repository.LanguageManager.wrapContextForLocale(
+            this, com.excp.podroid.data.repository.LanguageManager.getSavedLanguage(this),
+        ).getString(id)
 
     /**
      * Releases the wakelock and stops the service when the VM reaches a
@@ -417,7 +432,7 @@ class PodroidService : Service() {
                     val sshEnabled = settingsRepository.getSshEnabledSnapshot()
 
                     // Auto-inject SSH port forward when SSH is enabled
-                    if (sshEnabled && rules.none { it.hostPort == SSH_HOST_PORT }) {
+                    if (sshEnabled && rules.none { it.hostPort == SSH_HOST_PORT && it.protocol == "tcp" }) {
                         rules.add(com.excp.podroid.data.repository.PortForwardRule(SSH_HOST_PORT, 22, "tcp"))
                     }
 
@@ -476,10 +491,10 @@ class PodroidService : Service() {
     private fun createNotificationChannel() {
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Podroid Service",
+            localizedString(R.string.notif_channel_name),
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = "Shows the status of the Podman VM"
+            description = localizedString(R.string.notif_channel_description)
             setShowBadge(false)
         }
         getSystemService(NotificationManager::class.java)
@@ -512,7 +527,7 @@ class PodroidService : Service() {
             .setContentIntent(openIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .addAction(R.drawable.ic_stop, "Stop", stopIntent)
+            .addAction(R.drawable.ic_stop, localizedString(R.string.stop), stopIntent)
         notificationBuilder = builder
         return builder
     }
@@ -530,16 +545,33 @@ class PodroidService : Service() {
 
     private fun handleOpenUrl(url: String): String {
         val uri = runCatching { android.net.Uri.parse(url) }.getOrNull()
-        if (uri == null || uri.scheme?.lowercase() !in setOf("http", "https")) {
+        if (uri == null || !com.excp.podroid.util.WebUrl.isHttpOrHttps(url)) {
             return com.excp.podroid.engine.hostbridge.HostProtocol.err("only http/https URLs are allowed")
+        }
+        // Android 10+ silently drops activity starts from an app with no visible
+        // window (a foreground service does not exempt it), so refuse instead of
+        // replying ok for a page that never opens.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !hasVisibleUi()) {
+            Log.w(TAG, "open-url refused: Podroid is in the background")
+            return com.excp.podroid.engine.hostbridge.HostProtocol.err(
+                "Podroid is in the background; open the app and retry"
+            )
         }
         return try {
             val intent = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             applicationContext.startActivity(intent)
             com.excp.podroid.engine.hostbridge.HostProtocol.ok()
         } catch (e: Throwable) {
+            Log.w(TAG, "open-url failed for scheme ${uri.scheme}", e)
             com.excp.podroid.engine.hostbridge.HostProtocol.err("no app available to open this URL")
         }
+    }
+
+    private fun hasVisibleUi(): Boolean {
+        val info = android.app.ActivityManager.RunningAppProcessInfo()
+        android.app.ActivityManager.getMyMemoryState(info)
+        return info.importance == android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND ||
+            info.importance == android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
     }
 
     // HostRequestDispatcher.handleHeadless already rejects any action other

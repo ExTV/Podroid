@@ -2,12 +2,9 @@ package com.excp.podroid.ui.screens.setup
 
 import android.Manifest
 import android.app.Activity
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.Environment
-import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
@@ -76,6 +73,7 @@ import com.excp.podroid.util.AppPermission
 import com.excp.podroid.util.AppPermissions
 import com.excp.podroid.util.DeviceResourcePolicy
 import com.excp.podroid.util.isGranted
+import com.excp.podroid.util.openAllFilesAccessSettings
 import com.excp.podroid.util.openAppDetailsSettings
 import com.excp.podroid.util.requestBatteryOptimizationExemption
 import kotlinx.coroutines.launch
@@ -226,22 +224,12 @@ fun SetupScreen(
                                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
                                 !Environment.isExternalStorageManager()
                             ) {
-                                context.startActivity(
-                                    Intent(
-                                        Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                                        Uri.parse("package:${context.packageName}"),
-                                    )
-                                )
+                                AppPermissions.openAllFilesAccessSettings(context)
                             }
                         },
                         onOpenStorageAccessSettings = {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                                context.startActivity(
-                                    Intent(
-                                        Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                                        Uri.parse("package:${context.packageName}"),
-                                    )
-                                )
+                                AppPermissions.openAllFilesAccessSettings(context)
                             }
                         },
                         onBack = { scope.launch { pagerState.animateScrollToPage(1) } },
@@ -521,8 +509,20 @@ private fun StorageAccessPage(
     onNext: () -> Unit,
 ) {
     val canManageAllFiles = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+    val context = LocalContext.current
+    // A denial turns sharing back off; a permanent denial also opens the app
+    // details screen, the only place left to grant it.
     val writeStoragePermLauncher = rememberLauncherForActivityResult(RequestPermission()) { granted ->
         onStoragePermissionChanged(granted)
+        if (!granted) {
+            onStorageAccessToggle(false)
+            val activity = context as? Activity
+            if (activity != null &&
+                !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            ) {
+                AppPermissions.openAppDetailsSettings(context)
+            }
+        }
     }
 
     SetupPageLayout(

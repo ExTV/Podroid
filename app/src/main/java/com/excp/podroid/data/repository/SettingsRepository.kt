@@ -313,7 +313,6 @@ class SettingsRepository @Inject constructor(
     suspend fun setX11Dpi(v: Int) = set(KEY_X11_DPI, v)
     suspend fun setX11RenderScale(v: Int) = set(KEY_X11_RENDER_SCALE, v)
     suspend fun getX11DpiSnapshot() = (x11Settings.first()).dpi
-    suspend fun getLanguageSnapshot()                    = language.first()
 
     // Snapshots used by non-Compose call sites (PodroidService, exporters).
     suspend fun getSshEnabledSnapshot()           = sshEnabled.first()

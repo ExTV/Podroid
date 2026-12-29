@@ -66,7 +66,7 @@
 
     <!-- Storage Access -->
     <string name="downloads_sharing">Downloads Sharing</string>
-    <string name="storage_access_description">Optional. Mount your Android Downloads folder into the VM over virtio-9p.</string>
+    <string name="storage_access_description">Optional. Share your Android Downloads folder with the VM.</string>
     <string name="enable_downloads_sharing">Enable Downloads sharing</string>
     <string name="grant_storage_access">Grant storage access</string>
     <string name="requires_android_11">On this device, sharing needs the storage permission granted below (Android 11+ uses all-files access instead).</string>
@@ -95,7 +95,7 @@
     <string name="qemu_tcg">QEMU (TCG)</string>
     <string name="extra_qemu_args">Extra QEMU args</string>
     <string name="extra_kernel_cmdline">Extra kernel cmdline</string>
-    <string name="kernel_cmdline_helper">Appended after console=ttyAMA0 — controls scheduler, mitigations, log level, etc.</string>
+    <string name="kernel_cmdline_helper">Appended to the kernel command line - controls scheduler, mitigations, log level, etc.</string>
     <string name="qemu_args_helper">-cpu, -accel, -object, -device, -overcommit, etc. Whitespace-separated.</string>
     <string name="reset_field_confirm_title">Reset %1$s?</string>
     <string name="reset_field_confirm_body">This clears your customization and restores the default value.</string>
@@ -118,9 +118,6 @@
     <string name="vm_port">VM port</string>
     <string name="e_g_8080">e.g. 8080</string>
     <string name="e_g_80">e.g. 80</string>
-    <string name="tcp">TCP</string>
-    <string name="udp">UDP</string>
-    <string name="both">Both</string>
     <string name="enter_valid_ports">Enter valid port numbers (1–65535)</string>
     <string name="port_already_forwarded">Port %1$d (%2$s) is already forwarded</string>
     <string name="port_reserved">Port %1$d is reserved for the in-app desktop</string>
@@ -146,13 +143,10 @@
     <string name="status_page_title">Status</string>
     <string name="status_tab_phone">Phone</string>
     <string name="status_tab_vm">VM</string>
-    <string name="status_phone_section">Phone</string>
-    <string name="status_vm_section">Virtual machine</string>
     <string name="status_phone_details">Details</string>
     <string name="status_vm_details">Details</string>
     <string name="status_load_average">Load average (1 / 5 / 15 min)</string>
     <string name="status_vm_ram_allocated">VM RAM (allocated)</string>
-    <string name="status_emulator_rss">Emulator using %1$s</string>
     <string name="status_vm_disk">VM disk image</string>
     <string name="status_unavailable">—</string>
     <string name="status_error">Error</string>
@@ -176,12 +170,9 @@
     <string name="status_metric_memory_legend">Emulator RSS</string>
     <string name="status_metric_disk_write_legend">Disk growth</string>
     <string name="status_metric_availability_legend">VM availability (avg)</string>
-    <string name="status_vm_load_graph_title">VM CPU load</string>
     <string name="status_vm_load_collecting">Collecting samples…</string>
     <string name="status_vm_load_stopped">VM is not running</string>
     <string name="status_vm_load_avf_only">Load graph is available on the QEMU backend while the VM is running</string>
-    <string name="status_vm_load_graph_hint">Tracks the emulator process CPU use on your phone, normalized to the VM\'s allocated cores.</string>
-    <string name="status_vm_load_axis" formatted="false">Last ~2 min · 0% (idle) → 100% (all VM cores busy)</string>
 
     <!-- Container backup -->
     <string name="container_backup_title">Container backup</string>
@@ -253,8 +244,16 @@
     <string name="uml_boot_timeout">UML did not finish booting within %1$d s.</string>
     <string name="uml_probe_stage">Testing UML on this device...</string>
     <string name="uml_fallback_notice">UML failed on this device, so the VM was restarted on %1$s. Settings can try UML again.</string>
+    <string name="guest_notification_channel_name">VM notifications</string>
+    <string name="guest_notification_channel_description">Notifications sent from inside the VM (podroid-notify)</string>
     <string name="uml_tree_survived">UML processes did not exit, so the VM was not restarted on another backend to protect the disk image. Close Podroid and try again.</string>
     <string name="uml_backend_failed">Podroid could not prepare the UML backend or switch away from it. Details are in the Diagnostics export. Start the VM again to retry.</string>
+
+    <!-- Foreground service notification -->
+    <string name="notif_vm_running">VM is running</string>
+    <string name="notif_vm_starting">Starting VM...</string>
+    <string name="notif_channel_name">Podroid Service</string>
+    <string name="notif_channel_description">Shows the status of the VM</string>
 
     <!-- Permissions -->
     <string name="permissions">Permissions</string>

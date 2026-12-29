@@ -20,7 +20,6 @@ data class ContainerBackupFile(
     val name: String,
     val sizeBytes: Long,
     val lastModifiedMs: Long,
-    val absolutePath: String,
 )
 
 @Singleton
@@ -66,7 +65,6 @@ class ContainerBackupRepository @Inject constructor() {
                     name = f.name,
                     sizeBytes = f.length(),
                     lastModifiedMs = f.lastModified(),
-                    absolutePath = f.absolutePath,
                 )
             }
             ?.sortedByDescending { it.lastModifiedMs }

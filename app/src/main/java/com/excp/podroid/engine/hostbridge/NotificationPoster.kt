@@ -20,6 +20,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.excp.podroid.MainActivity
 import com.excp.podroid.R
+import com.excp.podroid.data.repository.LanguageManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
@@ -31,7 +32,8 @@ interface NotificationPoster {
 
     /**
      * Post (or, when [id] is non-null and matches an earlier call, replace) a
-     * notification. Returns the notification id actually used.
+     * notification. Returns the guest-facing id used: passing it back as [id]
+     * replaces this notification, auto-assigned ids included.
      * @param priority one of HostProtocol.PRIO_* ; callers pass a validated value.
      */
     fun post(title: String?, body: String, priority: String, id: Int?): Int
@@ -48,14 +50,37 @@ class AndroidNotificationPoster @Inject constructor(
         // so a guest --id can never replace the foreground-service notification.
         private const val ID_BASE = 0x7000_0000
         private const val ID_SPAN = 0x0000_FFFF
+        // Guest ids: 0..ID_SPAN for explicit --id values, AUTO_BASE.. for
+        // auto-assigned ones; the Android id is always ID_BASE + guest id.
+        private const val AUTO_BASE = ID_SPAN + 1
+        private const val GUEST_ID_MASK = AUTO_BASE + ID_SPAN
+
+        /** Guest id for an explicit [id], or for the [autoSeq]-th auto-assigned one when [id] is null. */
+        internal fun guestId(id: Int?, autoSeq: Int): Int =
+            if (id != null) id and GUEST_ID_MASK else AUTO_BASE + (autoSeq and ID_SPAN)
+
+        /** The Android notification id for a [guestId]. */
+        internal fun androidId(guestId: Int): Int = ID_BASE + guestId
     }
 
     private val autoId = AtomicInteger(0)
 
     init {
+        ensureChannel()
+    }
+
+    /**
+     * (Re)creates the channel with names in the app's chosen language; the
+     * application context ignores it. Creating an existing channel only updates
+     * its name and description, so a later language change is picked up on the
+     * next post.
+     */
+    private fun ensureChannel() {
+        val localized = LanguageManager.wrapContextForLocale(context, LanguageManager.getSavedLanguage(context))
         val channel = NotificationChannel(
-            CHANNEL_ID, "VM notifications", NotificationManager.IMPORTANCE_DEFAULT,
-        ).apply { description = "Notifications sent from inside the VM (podroid-notify)" }
+            CHANNEL_ID, localized.getString(R.string.guest_notification_channel_name),
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply { description = localized.getString(R.string.guest_notification_channel_description) }
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
@@ -65,8 +90,9 @@ class AndroidNotificationPoster @Inject constructor(
             PackageManager.PERMISSION_GRANTED
 
     override fun post(title: String?, body: String, priority: String, id: Int?): Int {
-        val notifId = if (id != null) ID_BASE + (id and ID_SPAN)
-                      else ID_BASE + ID_SPAN + 1 + (autoId.incrementAndGet() and ID_SPAN)
+        ensureChannel()
+        val guestId = guestId(id, if (id == null) autoId.incrementAndGet() else 0)
+        val notifId = androidId(guestId)
         val open = PendingIntent.getActivity(
             context, 0, Intent(context, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -86,6 +112,6 @@ class AndroidNotificationPoster @Inject constructor(
             .setPriority(prio)
             .build()
         NotificationManagerCompat.from(context).notify(notifId, n)
-        return notifId
+        return guestId
     }
 }

@@ -579,18 +579,27 @@ class SettingsViewModel @Inject constructor(
         private const val TAG = "SettingsViewModel"
         private const val MAX_LOGCAT_LINES = 1500
         /**
-         * Podroid's own logcat tags: the const TAGs plus the two literal-string
-         * tags (AvfReflect, PodroidVM-err for QEMU stderr). Keep in sync when a
-         * new component starts logging, or its lines won't reach the export.
+         * Podroid's own logcat tags: the const TAGs plus the literal-string tags
+         * (e.g. AvfReflect, and PodroidVM-err / PodroidUml-err / PodroidUmlProbe-err
+         * for QEMU and UML stderr), plus the LOG_TAGs of the vendored Termux
+         * terminal-view / terminal-emulator modules. Keep in sync when a new
+         * component starts logging, or its lines won't reach the export;
+         * AppLogTagsTest enforces it.
          */
-        private val APP_LOG_TAGS = listOf(
-            "AudioStreamer", "AvfDownloadsShare", "AvfEngine", "AvfReflect",
-            "ConsoleFanout", "EngineHolder", "HomeViewModel", "HostRequestServer",
-            "LanguageManager", "Ninep2000LServer", "PodroidApp", "PodroidService",
+        internal val APP_LOG_TAGS = listOf(
+            "AppPermissions", "AudioStreamer", "AvfDiagnostics", "AvfDownloadsShare", "AvfEngine",
+            "AvfReflect", "AvfTcpRelay", "ConsoleFanout", "ControlProvider",
+            "EngineHolder", "HomeViewModel", "HostRequestServer",
+            "LanguageManager", "Ninep2000LServer", "PodroidApp", "PodroidService", "PodroidTokens",
+            "PodroidUml-err", "PodroidUmlProbe-err",
             "PodroidVM-err", "QemuBootMonitor", "QemuEngine", "QmpClient",
-            "SettingsViewModel", "TerminalVM", "UpdateRepository", "UsbPassthrough",
+            "SettingsViewModel", "TerminalAppearance", "TerminalVM",
+            "UmlEngine", "UmlProbe", "UmlProcessTree", "UpdateRepository", "UsbPassthrough",
             "VmControlReceiver", "VsockControlChannel", "VsockPortForwarder",
             "VsockUdpForwarder", "X11Stats", "X11ViewModel",
+            // Vendored Termux modules (their Logger calls reach logcat through LogProxy).
+            "ITermImage", "TerminalBitmap", "TerminalBuffer", "TerminalEmulator",
+            "TerminalSession", "TerminalSixel", "TerminalView",
         )
     }
 }

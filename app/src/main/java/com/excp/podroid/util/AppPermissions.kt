@@ -111,6 +111,33 @@ fun AppPermissions.requestBatteryOptimizationExemption(context: Context) {
 }
 
 /**
+ * Opens the all-files-access (MANAGE_EXTERNAL_STORAGE) grant screen for this
+ * app. Some builds (Android Go, some OEM and TV builds) ship no handler for
+ * the per-app screen, so a missing handler falls back to the general
+ * all-files-access list, then to this app's details screen.
+ */
+@androidx.annotation.RequiresApi(Build.VERSION_CODES.R)
+fun AppPermissions.openAllFilesAccessSettings(context: Context) {
+    val directIntent = Intent(
+        Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+        Uri.parse("package:${context.packageName}"),
+    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        context.startActivity(directIntent)
+    } catch (e: ActivityNotFoundException) {
+        Log.w(TAG, "Per-app all-files-access screen unavailable, opening the system list", e)
+        val listIntent = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            context.startActivity(listIntent)
+        } catch (e2: ActivityNotFoundException) {
+            Log.w(TAG, "No all-files-access list on this device, opening app details", e2)
+            openAppDetailsSettings(context)
+        }
+    }
+}
+
+/**
  * Opens this app's system details screen, the fallback when POST_NOTIFICATIONS
  * was denied without a rationale (permanently denied) - without it the Grant
  * button on the permissions card would be dead after the second denial.

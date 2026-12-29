@@ -2,15 +2,19 @@ package com.excp.podroid
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -36,7 +40,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) {
+        // A relaunch from Recents re-delivers the task's original intent with no
+        // saved state; that must not start the VM again after the user stopped it.
+        val fromHistory = (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+        if (savedInstanceState == null && !fromHistory) {
             handleStartVmIntent(intent)
         }
         setContent {
@@ -46,6 +53,24 @@ class MainActivity : ComponentActivity() {
             val darkTheme by navVm.darkTheme.collectAsStateWithLifecycle(initialValue = null)
             val dynamicColor by navVm.dynamicColorEnabled.collectAsStateWithLifecycle(initialValue = false)
             val headlessActive by headlessVm.active.collectAsStateWithLifecycle()
+
+            // enableEdgeToEdge() alone picks the bar icon colours from the system
+            // night mode, but the app can override it (dark_theme defaults to on).
+            // Re-apply it with the app's effective theme so the icons stay legible,
+            // and again whenever that theme changes. The scrims are the library's
+            // defaults (internal there), so 3-button navigation looks unchanged.
+            val effectiveDark = darkTheme ?: isSystemInDarkTheme()
+            DisposableEffect(effectiveDark) {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(
+                        Color.TRANSPARENT, Color.TRANSPARENT,
+                    ) { effectiveDark },
+                    navigationBarStyle = SystemBarStyle.auto(
+                        NAV_BAR_LIGHT_SCRIM, NAV_BAR_DARK_SCRIM,
+                    ) { effectiveDark },
+                )
+                onDispose {}
+            }
 
             // Server mode: near-zero window brightness + keep the screen on so the
             // app stays foreground (the VM is never backgrounded -> never killed).
@@ -95,6 +120,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private companion object {
+        // androidx.activity's default navigation bar scrims for enableEdgeToEdge.
+        val NAV_BAR_LIGHT_SCRIM = Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
+        val NAV_BAR_DARK_SCRIM = Color.argb(0x80, 0x1b, 0x1b, 0x1b)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -105,7 +136,8 @@ class MainActivity : ComponentActivity() {
      * Foreground-launch path for automation: a cold background receiver may
      * be denied a foreground-service start, but an Activity launch is always
      * foreground, so this route is reliable on both cold start (onCreate,
-     * only when there is no saved state to restore) and warm delivery
+     * only when there is no saved state to restore and the intent is not a
+     * Recents relaunch) and warm delivery
      * (onNewIntent).
      */
     private fun handleStartVmIntent(intent: Intent?) {

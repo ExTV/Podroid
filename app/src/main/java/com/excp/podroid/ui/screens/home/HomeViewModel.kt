@@ -16,6 +16,7 @@ import com.excp.podroid.util.NetworkUtils
 import com.excp.podroid.util.UptimeFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -128,20 +130,20 @@ class HomeViewModel @Inject constructor(
     val updateInfo: StateFlow<UpdateInfo?> = _updateInfo.asStateFlow()
 
     /**
-     * True when AVF (pKVM) is present on this device but neither
-     * MANAGE_VIRTUAL_MACHINE nor USE_CUSTOM_VIRTUAL_MACHINE have been granted
-     * yet — and the user hasn't dismissed the banner.
+     * True when AVF (pKVM) is present on this device but MANAGE_VIRTUAL_MACHINE
+     * or USE_CUSTOM_VIRTUAL_MACHINE is still not granted (AVF needs both), and
+     * the user hasn't dismissed the banner.
      *
-     * The AVF probe is fast (no IPC, no binder), so we derive it via a
-     * simple map on the dismissed flow rather than a heavy combine.
+     * The AVF probe calls the virtualization service over binder once
+     * MANAGE_VIRTUAL_MACHINE is granted, so it runs on the IO dispatcher.
      */
-    private val _avfProbe = com.excp.podroid.engine.avf.AvfDiagnostics.probe(context)
-    val showAvfHint: StateFlow<Boolean> = settingsRepository.avfHintDismissed
-        .map { dismissed ->
-            _avfProbe.featureSupported &&
-                !_avfProbe.managePermissionGranted &&
-                !dismissed
-        }
+    private val avfProbe = flow { emit(com.excp.podroid.engine.avf.AvfDiagnostics.probe(context)) }
+        .flowOn(Dispatchers.IO)
+    val showAvfHint: StateFlow<Boolean> = combine(settingsRepository.avfHintDismissed, avfProbe) { dismissed, probe ->
+        probe.featureSupported &&
+            !(probe.managePermissionGranted && probe.customPermissionGranted) &&
+            !dismissed
+    }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     /** True when AVF is selected but the current pick fell back to QEMU
@@ -186,6 +188,9 @@ class HomeViewModel @Inject constructor(
 
     fun useOneCoreAndRetry() {
         viewModelScope.launch {
+            // Like every Settings resource setter: a manual core count turns
+            // load balance off, or it would show On and restore the failing count.
+            settingsRepository.setLoadBalanceEnabled(false)
             settingsRepository.setVmCpus(1)
             restartVm()
         }

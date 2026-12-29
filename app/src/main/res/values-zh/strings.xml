@@ -66,7 +66,7 @@
 
     <!-- Storage Access -->
     <string name="downloads_sharing">下载文件夹共享</string>
-    <string name="storage_access_description">可选。通过 virtio-9p 将 Android 下载文件夹挂载到虚拟机。</string>
+    <string name="storage_access_description">可选。与虚拟机共享 Android 下载文件夹。</string>
     <string name="enable_downloads_sharing">启用下载文件夹共享</string>
     <string name="grant_storage_access">授予存储权限</string>
     <string name="requires_android_11">在此设备上，共享需要授予下方的存储权限（Android 11 及以上使用完整文件访问权限）。</string>
@@ -95,7 +95,7 @@
     <string name="qemu_tcg">QEMU (TCG)</string>
     <string name="extra_qemu_args">额外的 QEMU 参数</string>
     <string name="extra_kernel_cmdline">额外的内核命令行</string>
-    <string name="kernel_cmdline_helper">在 console=ttyAMA0 之后追加 - 控制调度器、缓解措施、日志级别等。</string>
+    <string name="kernel_cmdline_helper">追加到内核命令行 - 控制调度器、缓解措施、日志级别等。</string>
     <string name="qemu_args_helper">-cpu, -accel, -object, -device, -overcommit 等。空格分隔。</string>
     <string name="reset_field_confirm_title">重置%1$s？</string>
     <string name="reset_field_confirm_body">这将清除您的自定义设置并恢复默认值。</string>
@@ -118,9 +118,6 @@
     <string name="vm_port">虚拟机端口</string>
     <string name="e_g_8080">例如：8080</string>
     <string name="e_g_80">例如：80</string>
-    <string name="tcp">TCP</string>
-    <string name="udp">UDP</string>
-    <string name="both">两者</string>
     <string name="enter_valid_ports">输入有效的端口号 (1-65535)</string>
     <string name="port_already_forwarded">端口 %1$d (%2$s) 已转发</string>
     <string name="port_reserved">端口 %1$d 已保留给应用内桌面</string>
@@ -146,13 +143,10 @@
     <string name="status_page_title">状态监控</string>
     <string name="status_tab_phone">手机</string>
     <string name="status_tab_vm">虚拟机</string>
-    <string name="status_phone_section">手机</string>
-    <string name="status_vm_section">虚拟机</string>
     <string name="status_phone_details">详情</string>
     <string name="status_vm_details">详情</string>
     <string name="status_load_average">平均负载（1 / 5 / 15 分钟）</string>
     <string name="status_vm_ram_allocated">虚拟机内存（已分配）</string>
-    <string name="status_emulator_rss">模拟器占用 %1$s</string>
     <string name="status_vm_disk">虚拟机磁盘镜像</string>
     <string name="status_unavailable">—</string>
     <string name="status_error">错误</string>
@@ -176,12 +170,9 @@
     <string name="status_metric_memory_legend">模拟器 RSS</string>
     <string name="status_metric_disk_write_legend">磁盘增长</string>
     <string name="status_metric_availability_legend">虚拟机可用性（平均）</string>
-    <string name="status_vm_load_graph_title">虚拟机 CPU 负载</string>
     <string name="status_vm_load_collecting">正在采集数据…</string>
     <string name="status_vm_load_stopped">虚拟机未运行</string>
     <string name="status_vm_load_avf_only">负载图表仅在 QEMU 后端且虚拟机运行时可用</string>
-    <string name="status_vm_load_graph_hint">根据手机上模拟器进程的 CPU 占用计算，并按虚拟机分配的核心数归一化。</string>
-    <string name="status_vm_load_axis" formatted="false">最近约 2 分钟 · 0%（空闲）→ 100%（全部核心繁忙）</string>
 
     <!-- Container backup -->
     <string name="container_backup_title">容器备份</string>
@@ -253,8 +244,16 @@
     <string name="uml_boot_timeout">UML 未能在 %1$d 秒内完成启动。</string>
     <string name="uml_probe_stage">正在此设备上测试 UML...</string>
     <string name="uml_fallback_notice">UML 在此设备上运行失败，虚拟机已改用 %1$s 重新启动。可在设置中再次尝试 UML。</string>
+    <string name="guest_notification_channel_name">虚拟机通知</string>
+    <string name="guest_notification_channel_description">由虚拟机内部发送的通知（podroid-notify）</string>
     <string name="uml_tree_survived">UML 进程未能退出，为保护磁盘镜像，虚拟机未切换到其他后端重新启动。请关闭 Podroid 后重试。</string>
     <string name="uml_backend_failed">Podroid 无法准备 UML 后端或从其切换。详情见诊断导出。请再次启动虚拟机以重试。</string>
+
+    <!-- Foreground service notification -->
+    <string name="notif_vm_running">虚拟机正在运行</string>
+    <string name="notif_vm_starting">正在启动虚拟机...</string>
+    <string name="notif_channel_name">Podroid 服务</string>
+    <string name="notif_channel_description">显示虚拟机的状态</string>
 
     <!-- Permissions -->
     <string name="permissions">权限</string>
