@@ -2,7 +2,8 @@
  * Podroid - Rootless Podman for Android
  * Copyright (C) 2024-2026 Podroid contributors
  *
- * AVF-only live Downloads share. Serves the real Downloads directory to the guest
+ * AVF-only live storage share. Serves the real host directory (Downloads, or all
+ * internal storage, see SharedStorage) to the guest
  * by running an in-process 9p2000.L server (Ninep2000LServer) over the vsock
  * socket the guest mounts via `9p trans=fd`. No subprocess, no native binary.
  * Non-fatal throughout: any failure here leaves the VM running with
@@ -11,7 +12,6 @@
 package com.excp.podroid.engine.avf
 
 import android.os.Build
-import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import androidx.annotation.RequiresApi
@@ -22,11 +22,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.io.File
 
 @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 class AvfDownloadsShare(
     private val vm: Any,
     private val scope: CoroutineScope,
+    private val root: File,
 ) {
     // job is launched from start() and cancelled from stop(), which may run on
     // different threads (stop() from AvfEngine.cleanup(), the job body on
@@ -43,10 +45,10 @@ class AvfDownloadsShare(
     private var stopped = false                        // guarded by lock
 
     /**
-     * Checks the Downloads directory exists, then launches ONE job on [scope]
+     * Checks the shared directory exists, then launches ONE job on [scope]
      * that connects to the guest's 9p rendezvous listener (with retry/backoff)
      * and serves it. Returns immediately - true once the job is launched, false
-     * (never throws) only if the Downloads directory is missing. The actual
+     * (never throws) only if the shared directory is missing. The actual
      * connect outcome ("added"/"unavailable") is decided later inside the job
      * and only logged there, never blocking this call: a racing cleanup() must
      * always find a job (and, once connected, fds) it can tear down.
@@ -57,9 +59,8 @@ class AvfDownloadsShare(
      * [reconnectDelayMs]. Only stop() (VM teardown) ends the loop.
      */
     fun start(): Boolean {
-        val root = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
         if (!root.isDirectory) {
-            Log.w(TAG, "Downloads dir missing: ${root.absolutePath}")
+            Log.w(TAG, "shared dir missing: ${root.absolutePath}")
             return false
         }
         job = scope.launch(Dispatchers.IO) {

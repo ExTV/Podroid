@@ -18,12 +18,16 @@ start() {
         return 0
     fi
     mkdir -p /mnt/downloads 2>/dev/null
+    # All internal storage shared: the agent mounts it at /mnt/sdcard and binds
+    # its Download folder to /mnt/downloads.
+    _all=""
+    grep -qE '(^| )podroid\.share=storage( |$)' /proc/cmdline 2>/dev/null && _all=storage
     ebegin "Starting Downloads 9p rendezvous"
     start-stop-daemon --start --background \
         --make-pidfile --pidfile "$pidfile" \
         --stdout /var/log/podroid-downloads.log \
         --stderr /var/log/podroid-downloads.log \
-        --exec /usr/local/bin/podroid-vsock-agent -- downloads-9p
+        --exec /usr/local/bin/podroid-vsock-agent -- downloads-9p $_all
     eend $?
 
     # One-time cleanup of the stray container-count file an older Podroid
@@ -48,5 +52,6 @@ stop() {
         eend $?
     fi
     umount /mnt/downloads 2>/dev/null || true
+    umount /mnt/sdcard 2>/dev/null || true
     return 0
 }

@@ -309,6 +309,25 @@ fun SettingsScreen(
                     vmNotRunning = vmNotRunning,
                     onToggle = { viewModel.setStorageAccessEnabled(it) },
                 )
+                if (ui.storageAccessEnabled) {
+                    PodroidListRow(
+                        label = stringResource(R.string.share_all_storage),
+                        onClick = { if (vmNotRunning) viewModel.setShareAllStorage(!ui.shareAllStorage) },
+                        divider = false,
+                        rightSlot = {
+                            PodroidSwitch(
+                                checked = ui.shareAllStorage,
+                                onCheckedChange = { viewModel.setShareAllStorage(it) },
+                                enabled = vmNotRunning,
+                            )
+                        },
+                    )
+                    Text(
+                        text = stringResource(R.string.share_all_storage_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 PodroidListRow(
                     label = stringResource(R.string.container_backup_title),
                     value = stringResource(R.string.container_backup_settings_subtitle),

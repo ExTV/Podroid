@@ -33,6 +33,7 @@ import com.excp.podroid.engine.ProxySessionClient
 import com.excp.podroid.engine.QemuBootMonitor
 import com.excp.podroid.engine.QemuEngine
 import com.excp.podroid.engine.QmpClient
+import com.excp.podroid.engine.SharedStorage
 import com.excp.podroid.engine.TerminalBridge
 import com.excp.podroid.engine.VmConfig
 import com.excp.podroid.engine.VmEngine
@@ -561,19 +562,17 @@ class UmlEngine @Inject constructor(
         ).map { File(lib, it) }
     }
 
-    /** Downloads path and permission gate identical to QemuEngine's virtio-9p share. */
+    /** Shared path and permission gate identical to QemuEngine's virtio-9p share. */
     private fun sharedDownloadsPath(config: VmConfig): String? {
-        val downloadsDir = android.os.Environment.getExternalStoragePublicDirectory(
-            android.os.Environment.DIRECTORY_DOWNLOADS
-        )
+        val sharedDir = SharedStorage.hostDir(config)
         val hasStorageAccess = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R)
             android.os.Environment.isExternalStorageManager()
         else
             androidx.core.content.ContextCompat.checkSelfPermission(
                 context, android.Manifest.permission.WRITE_EXTERNAL_STORAGE
             ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        return if (config.storageAccessEnabled && hasStorageAccess && downloadsDir.exists()) {
-            downloadsDir.absolutePath
+        return if (config.storageAccessEnabled && hasStorageAccess && sharedDir.exists()) {
+            sharedDir.absolutePath
         } else {
             null
         }

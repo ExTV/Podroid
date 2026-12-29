@@ -75,6 +75,7 @@
  * equal to AvfDownloadsShare.DOWNLOADS_VSOCK_PORT in the Android code. */
 #define PODROID_DOWNLOADS_VSOCK_PORT 200000
 #define PODROID_DOWNLOADS_MOUNT      "/mnt/downloads"
+#define PODROID_STORAGE_MOUNT        "/mnt/sdcard"
 
 /* ── Logging ─────────────────────────────────────────────────────────────── */
 
@@ -719,8 +720,14 @@ static void ctl_loop(int fd) {
  * POLLERR/POLLNVAL are reported by the kernel regardless of the requested
  * events, so polling with events=0 gives us exactly "the peer went away"
  * without also waking on ordinary 9p traffic.
+ *
+ * With all_storage the served directory is all of Android's internal storage:
+ * it is mounted at /mnt/sdcard and its Download folder is bound to the usual
+ * /mnt/downloads. The bind is redone per connection, since it would otherwise
+ * keep pointing at the dead mount.
  */
-static void downloads_9p_serve(void) {
+static void downloads_9p_serve(int all_storage) {
+    const char *target = all_storage ? PODROID_STORAGE_MOUNT : PODROID_DOWNLOADS_MOUNT;
     int s = socket(AF_VSOCK, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (s < 0) { LOG_E("downloads-9p: vsock socket() failed: %s", strerror(errno)); return; }
     int one = 1;
@@ -750,17 +757,22 @@ static void downloads_9p_serve(void) {
             break;
         }
 
-        mkdir(PODROID_DOWNLOADS_MOUNT, 0755);
+        mkdir(target, 0755);
         char opts[160];
         snprintf(opts, sizeof(opts),
                  "trans=fd,rfdno=%d,wfdno=%d,version=9p2000.L,msize=262144,cache=none,access=any",
                  cfd, cfd);
-        if (mount("downloads", PODROID_DOWNLOADS_MOUNT, "9p", 0, opts) < 0) {
+        if (mount("downloads", target, "9p", 0, opts) < 0) {
             LOG_W("downloads-9p: mount failed: %s", strerror(errno));
             close(cfd);
             continue;  // non-fatal - wait for Android to reconnect
         }
-        LOG_I("downloads-9p: mounted %s", PODROID_DOWNLOADS_MOUNT);
+        LOG_I("downloads-9p: mounted %s", target);
+        if (all_storage) {
+            mkdir(PODROID_DOWNLOADS_MOUNT, 0755);
+            if (mount(PODROID_STORAGE_MOUNT "/Download", PODROID_DOWNLOADS_MOUNT, NULL, MS_BIND, NULL) < 0)
+                LOG_W("downloads-9p: bind to %s failed: %s", PODROID_DOWNLOADS_MOUNT, strerror(errno));
+        }
 
         /* Block until the connection dies (Android side closed, VM stopping,
          * sharing toggled off), then unmount and go back to accept(). */
@@ -775,7 +787,9 @@ static void downloads_9p_serve(void) {
         }
 
         LOG_I("downloads-9p: connection ended, unmounting");
-        if (umount2(PODROID_DOWNLOADS_MOUNT, MNT_DETACH) < 0 && errno != EINVAL && errno != ENOENT)
+        if (all_storage && umount2(PODROID_DOWNLOADS_MOUNT, MNT_DETACH) < 0 && errno != EINVAL && errno != ENOENT)
+            LOG_W("downloads-9p: umount2 of the bind failed: %s", strerror(errno));
+        if (umount2(target, MNT_DETACH) < 0 && errno != EINVAL && errno != ENOENT)
             LOG_W("downloads-9p: umount2 failed: %s", strerror(errno));
         close(cfd);
         // loop back to accept() - best-effort reconnect
@@ -829,7 +843,7 @@ int main(int argc, char **argv) {
     signal(SIGPIPE, SIG_IGN);
 
     if (argc >= 2 && strcmp(argv[1], "downloads-9p") == 0) {
-        downloads_9p_serve();
+        downloads_9p_serve(argc >= 3 && strcmp(argv[2], "storage") == 0);
         return 0;
     }
 

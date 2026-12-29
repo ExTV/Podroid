@@ -36,7 +36,7 @@ A real Alpine Linux VM with its own kernel - not a chroot or proot trick - so **
 - **X11 desktop** - run GUI Linux apps in a built-in viewer with touch, keyboard, mouse and audio, and a locally drawn cursor
 - **Touchpad support** - pointer movement, clicks and two-finger scrolling in the X11 viewer
 - **USB passthrough**, **SSH**, **port forwarding** and a **guest-to-Android bridge**
-- **Container backup**, a **live VM/device status view** and **Downloads-folder sharing** with the guest
+- **Container backup**, a **live VM/device status view** and **sharing Downloads or all internal storage** with the guest
 - **English and 中文**, no root, any arm64 device on Android 8+
 
 ## Quick start

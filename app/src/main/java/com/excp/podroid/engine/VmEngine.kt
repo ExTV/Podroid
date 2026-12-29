@@ -126,6 +126,7 @@ data class VmConfig(
     val dnsServers: List<String> = emptyList(),
     val storageSizeGb: Int = 2,
     val storageAccessEnabled: Boolean = false,
+    val shareAllStorage: Boolean = false,
     val qemuExtraArgs: String = "",
     val kernelExtraCmdline: String = "",
     val verboseLogging: Boolean = false,

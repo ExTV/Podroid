@@ -68,6 +68,8 @@
     <string name="downloads_sharing">Downloads Sharing</string>
     <string name="storage_access_description">Optional. Share your Android Downloads folder with the VM.</string>
     <string name="enable_downloads_sharing">Enable Downloads sharing</string>
+    <string name="share_all_storage">Share all internal storage</string>
+    <string name="share_all_storage_hint">The VM can read, change and delete every file on your phone\'s internal storage, at /mnt/sdcard. Downloads stays at /mnt/downloads.</string>
     <string name="grant_storage_access">Grant storage access</string>
     <string name="requires_android_11">On this device, sharing needs the storage permission granted below (Android 11+ uses all-files access instead).</string>
     <string name="storage_access_warning">Warning: on some devices this can crash the VM. Disable it if start fails.</string>

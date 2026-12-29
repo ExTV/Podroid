@@ -34,6 +34,7 @@ class DataStoreKeyContractTest {
         SettingsRepository.KEY_FONT_SIZE.name to "terminal_font_size",
         SettingsRepository.KEY_STORAGE_GB.name to "storage_gb",
         SettingsRepository.KEY_STORAGE_ACCESS_ENABLED.name to "storage_access_enabled",
+        SettingsRepository.KEY_SHARE_ALL_STORAGE.name to "share_all_storage",
         SettingsRepository.KEY_SETUP_DONE.name to "setup_done",
         SettingsRepository.KEY_SSH_ENABLED.name to "ssh_enabled",
         SettingsRepository.KEY_TERMINAL_COLOR_THEME.name to "terminal_color_theme",

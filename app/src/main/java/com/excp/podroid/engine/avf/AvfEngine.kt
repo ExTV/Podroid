@@ -277,14 +277,15 @@ class AvfEngine @Inject constructor(
                 lastSentCols = resize.second
             }
         }
-        if (lastConfig?.storageAccessEnabled == true) {
+        val shareConfig = lastConfig
+        if (shareConfig?.storageAccessEnabled == true) {
             // Assign `downloadsShare` BEFORE calling start() (mirrors `control =
             // ctl; ctl.open()` above): start() only launches a non-blocking
             // connect+serve coroutine now, but a racing cleanup() must always
             // see a non-null share to stop, even in the instant before that
             // coroutine's connect attempt completes. The real outcome
             // ("added"/"unavailable") is logged from inside the coroutine.
-            val share = AvfDownloadsShare(vm, scope)
+            val share = AvfDownloadsShare(vm, scope, com.excp.podroid.engine.SharedStorage.hostDir(shareConfig))
             downloadsShare = share
             Log.i(TAG, "downloadsShare=starting")
             share.start()
@@ -1168,6 +1169,7 @@ class AvfEngine @Inject constructor(
             "elevator=mq-deadline podroid.tty=hvc0 podroid.backend=avf podroid.epoch=$epoch " +
             "podroid.x11.dpi=${config.x11Dpi}$verboseFlags$nrCpusFlag " +
             (if (config.bandwidthMbps > 0) "podroid.bandwidth=${config.bandwidthMbps} " else "") +
+            (com.excp.podroid.engine.SharedStorage.cmdlineFlag(config)?.let { "$it " } ?: "") +
             config.kernelExtraCmdline).trim()
         AvfReflect.addParams(cb, resolvedCmdline)
         if (config.verboseLogging) {

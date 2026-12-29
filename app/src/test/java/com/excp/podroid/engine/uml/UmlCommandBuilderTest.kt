@@ -5,6 +5,7 @@
 package com.excp.podroid.engine.uml
 
 import com.excp.podroid.data.repository.PortForwardRule
+import com.excp.podroid.engine.SharedStorage
 import com.excp.podroid.engine.VmConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -105,6 +106,28 @@ class UmlCommandBuilderTest {
         assertTrue(args.contains("podroid.downloads=1"))
         assertFalse(args.any { it.startsWith("podroid.downloads=/") })
         assertEquals(1, args.count { it.startsWith("hostfs=") })
+    }
+
+    @Test
+    fun `all storage shared - hostfs root is the storage dir and the guest is told`() {
+        val all = VmConfig(storageAccessEnabled = true, shareAllStorage = true)
+        val args = kernelArgs(UmlCommandBuilder.build(params(config = all, downloads = "/storage/emulated/0")))
+        assertTrue(args.contains("hostfs=/storage/emulated/0"))
+        assertTrue(args.contains("podroid.downloads=1"))
+        assertTrue(args.contains("podroid.share=storage"))
+        // Sharing switched off, or not permitted: the scope alone must not leak through.
+        val off = kernelArgs(UmlCommandBuilder.build(params(config = all, downloads = null)))
+        assertFalse(off.any { it.startsWith("podroid.share=") })
+    }
+
+    @Test
+    fun `share scope flag needs sharing itself to be on`() {
+        assertNull(SharedStorage.cmdlineFlag(VmConfig(shareAllStorage = true)))
+        assertNull(SharedStorage.cmdlineFlag(VmConfig(storageAccessEnabled = true)))
+        assertEquals(
+            "podroid.share=storage",
+            SharedStorage.cmdlineFlag(VmConfig(storageAccessEnabled = true, shareAllStorage = true)),
+        )
     }
 
     @Test

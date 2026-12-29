@@ -69,26 +69,36 @@ start() {
     # next-best after cache=fscache (which requires CONFIG_9P_FSCACHE=y, not
     # in this kernel build); mmap still page-caches mapped regions and is
     # noticeably better than cache=loose for re-reads.
+    #
+    # podroid.share=storage: the one share is all internal storage. It goes to
+    # /mnt/sdcard, and its Download folder is bound to the usual /mnt/downloads.
+    _share=/mnt/downloads
+    grep -qE '(^| )podroid\.share=storage( |$)' /proc/cmdline 2>/dev/null && _share=/mnt/sdcard
     if grep -q 'podroid\.backend=uml' /proc/cmdline 2>/dev/null; then
-        # UML: no virtio-9p; the host Downloads dir is exposed via hostfs.
+        # UML: no virtio-9p; the host dir is exposed via hostfs.
         # The kernel confines every hostfs mount to the root the host passed
         # as hostfs=, so the guest mounts that root itself (no -o path) and
         # never sees the host path. podroid.downloads=1 says sharing is on.
         if grep -qE '(^| )podroid\.downloads=1( |$)' /proc/cmdline 2>/dev/null; then
-            mkdir -p /mnt/downloads 2>/dev/null
-            mount -t hostfs none /mnt/downloads 2>/dev/null \
+            mkdir -p "$_share" 2>/dev/null
+            mount -t hostfs none "$_share" 2>/dev/null \
                 || echo "WARN: Downloads share could not be mounted (hostfs)" > /dev/console
         fi
     elif ! grep -q 'podroid\.backend=avf' /proc/cmdline 2>/dev/null; then
-        mkdir -p /mnt/downloads 2>/dev/null
+        mkdir -p "$_share" 2>/dev/null
         if ! mount -t 9p -o trans=virtio,version=9p2000.L,rw,msize=262144,cache=mmap,noatime \
-            downloads /mnt/downloads 2>/dev/null; then
+            downloads "$_share" 2>/dev/null; then
             # Sharing off means no 9p device exists (silent, expected). Warn only
             # when a bound virtio-9p device proves sharing was on.
             if ls /sys/bus/virtio/drivers/9pnet_virtio/ 2>/dev/null | grep -q '^virtio'; then
                 echo "WARN: Downloads share could not be mounted (virtio-9p)" > /dev/console
             fi
         fi
+    fi
+    if [ "$_share" = /mnt/sdcard ] && mountpoint -q "$_share"; then
+        mkdir -p /mnt/downloads 2>/dev/null
+        mount --bind /mnt/sdcard/Download /mnt/downloads 2>/dev/null \
+            || echo "WARN: /mnt/downloads could not be bound to the shared storage" > /dev/console
     fi
 
     mkdir -p /dev/net 2>/dev/null

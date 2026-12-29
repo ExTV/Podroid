@@ -167,6 +167,11 @@
             <td>Shares the Android Downloads folder into the VM at <code>/mnt/downloads</code>: virtio-9p on QEMU, an in-process 9p2000.L server over vsock on AVF, hostfs on UML. Can be unstable on some QEMU configurations; disable it if the VM crashes on boot. The AVF path is stable.</td>
           </tr>
           <tr>
+            <td>Share all internal storage</td>
+            <td>Toggle</td>
+            <td>Shown when Downloads sharing is on. Shares the phone's whole internal storage at <code>/mnt/sdcard</code> instead of only Downloads, so the VM can read, change and delete every file there. <code>/mnt/downloads</code> keeps working. Android itself keeps other apps' private folders out of reach.</td>
+          </tr>
+          <tr>
             <td>USB passthrough</td>
             <td>Toggle</td>
             <td>Passes a physically attached USB device (Wi-Fi adapter, storage, serial adapter, audio interface) into the VM, with no root. QEMU backend only. It adds a USB controller at boot, so the toggle takes effect only after a VM restart and is locked while the VM is running. When it is on, each device you attach prompts for permission once and then appears inside the guest while the app runs. A Wi-Fi adapter also needs firmware installed inside the guest before it will associate, since the guest image ships none: <code>apk add linux-firmware-rtw88</code> for RTL8821AU/8812AU/8814AU dongles, <code>apk add linux-firmware-rtlwifi</code> for RTL8188/8192 ones, then replug the adapter.</td>

@@ -599,6 +599,7 @@ class QemuEngine @Inject constructor(
                 append(" podroid.x11.dpi=").append(config.x11Dpi)
                 if (config.bandwidthMbps > 0) append(" podroid.bandwidth=").append(config.bandwidthMbps)
                 if (config.dnsServers.isNotEmpty()) append(" podroid.dns=").append(config.dnsServers.joinToString(","))
+                SharedStorage.cmdlineFlag(config)?.let { append(" ").append(it) }
             }
             args += "-append"; args += cmdline
         } else {
@@ -637,10 +638,8 @@ class QemuEngine @Inject constructor(
             args += "-drive";  args += "file=${rootfsImg.absolutePath},if=none,id=drive2,format=raw,readonly=on,cache=writeback,aio=threads"
         }
 
-        // Downloads folder sharing via virtio-9p
-        val downloadsDir = android.os.Environment.getExternalStoragePublicDirectory(
-            android.os.Environment.DIRECTORY_DOWNLOADS
-        )
+        // Storage sharing (Downloads, or all internal storage) via virtio-9p
+        val sharedDir = SharedStorage.hostDir(config)
         val hasStorageAccess = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R)
             android.os.Environment.isExternalStorageManager()
         else
@@ -649,13 +648,13 @@ class QemuEngine @Inject constructor(
             ) == android.content.pm.PackageManager.PERMISSION_GRANTED
         if (config.storageAccessEnabled &&
             hasStorageAccess &&
-            downloadsDir.exists()) {
+            sharedDir.exists()) {
             // security_model=none passes file ownership/mode straight through
             // with no xattr mapping. mapped-xattr routed through QEMU's 9p
             // chmod/chown syscall path, which triggered SIGILL on Tensor /
             // ARMv9.2 PAC devices (Pixel 10), so it was reverted to none.
             args += "-fsdev"
-            args += "local,id=fsdev0,path=${downloadsDir.absolutePath},security_model=none"
+            args += "local,id=fsdev0,path=${sharedDir.absolutePath},security_model=none"
             args += "-device"
             args += "virtio-9p-pci,fsdev=fsdev0,mount_tag=downloads"
         }

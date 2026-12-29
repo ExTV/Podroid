@@ -9,6 +9,7 @@
 package com.excp.podroid.engine.uml
 
 import com.excp.podroid.data.repository.PortForwardRule
+import com.excp.podroid.engine.SharedStorage
 import com.excp.podroid.engine.VmConfig
 import java.io.File
 
@@ -102,12 +103,13 @@ object UmlCommandBuilder {
         } else if (p.downloadsPath != null) {
             // Only an on/off marker: the host path is the hostfs root below.
             args += "podroid.downloads=1"
+            SharedStorage.cmdlineFlag(c)?.let { args += it }
         }
         // The probe stays self-contained: the user's extra args cannot fail it.
         val extra = if (p.probe) "" else c.kernelExtraCmdline.trim()
         if (extra.isNotEmpty()) args += extra.split(Regex("\\s+"))
         // Every hostfs mount is confined to this root (hostfs-confine.patch), so
-        // a guest can reach Downloads when shared and nothing otherwise. Last,
+        // a guest can reach the shared folder and nothing else. Last,
         // so a hostfs= in the user's extra args cannot replace it (the kernel
         // keeps the last one).
         val hostfsRoot = if (p.probe) null else p.downloadsPath

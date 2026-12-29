@@ -62,6 +62,7 @@ data class SettingsUiState(
     val storageSizeGb: Int = 2,
     val sshEnabled: Boolean = false,
     val storageAccessEnabled: Boolean = false,
+    val shareAllStorage: Boolean = false,
     val qemuExtraArgs: String = SettingsRepository.DEFAULT_QEMU_EXTRA_ARGS,
     val kernelExtraCmdline: String = SettingsRepository.DEFAULT_KERNEL_EXTRA_CMDLINE,
     val darkTheme: Boolean = false,
@@ -93,6 +94,7 @@ private data class MiscRowsGroup(
 )
 
 private data class LocaleRowsGroup(
+    val shareAllStorage: Boolean,
     val bandwidthMbps: Int,
     val engineSelection: EngineSelection,
     val language: String,
@@ -133,12 +135,13 @@ class SettingsViewModel @Inject constructor(
             MiscRowsGroup(storageAccess, qemu, kernel, dark, dyn)
         },
         combine(
+            settingsRepository.shareAllStorage,
             settingsRepository.bandwidthMbps,
             settingsRepository.engineSelection,
             settingsRepository.language,
             languageManager.language,
-        ) { bandwidth, engineSel, lang, sysLang ->
-            LocaleRowsGroup(bandwidth, engineSel, lang, sysLang)
+        ) { shareAll, bandwidth, engineSel, lang, sysLang ->
+            LocaleRowsGroup(shareAll, bandwidth, engineSel, lang, sysLang)
         },
     ) { vm, misc, locale ->
         SettingsUiState(
@@ -147,6 +150,7 @@ class SettingsViewModel @Inject constructor(
             storageSizeGb = vm.storageSizeGb,
             sshEnabled = vm.sshEnabled,
             storageAccessEnabled = misc.storageAccessEnabled,
+            shareAllStorage = locale.shareAllStorage,
             qemuExtraArgs = misc.qemuExtraArgs,
             kernelExtraCmdline = misc.kernelExtraCmdline,
             darkTheme = misc.darkTheme,
@@ -187,6 +191,10 @@ class SettingsViewModel @Inject constructor(
 
     fun setStorageAccessEnabled(value: Boolean) {
         viewModelScope.launch { settingsRepository.setStorageAccessEnabled(value) }
+    }
+
+    fun setShareAllStorage(value: Boolean) {
+        viewModelScope.launch { settingsRepository.setShareAllStorage(value) }
     }
 
     val portForwardRules: StateFlow<List<PortForwardRule>> = portForwardRepository.rules
@@ -452,6 +460,7 @@ class SettingsViewModel @Inject constructor(
         val storage = runCatching { settingsRepository.getStorageSizeGbSnapshot() }.getOrDefault(-1)
         val ssh = runCatching { settingsRepository.getSshEnabledSnapshot() }.getOrDefault(false)
         val storageAccess = runCatching { settingsRepository.getStorageAccessEnabledSnapshot() }.getOrDefault(false)
+        val shareAll = runCatching { settingsRepository.getShareAllStorageSnapshot() }.getOrDefault(false)
         val theme = runCatching { settingsRepository.getTerminalColorThemeSnapshot() }.getOrDefault("default")
         val font = runCatching { settingsRepository.getTerminalFontSnapshot() }.getOrDefault("default")
         val qemuExtras = runCatching { settingsRepository.getQemuExtraArgsSnapshot() }.getOrDefault("")
@@ -486,6 +495,7 @@ class SettingsViewModel @Inject constructor(
             appendLine("Storage size:       $storage GB")
             appendLine("SSH enabled:        $ssh")
             appendLine("Downloads sharing:  $storageAccess")
+            appendLine("Share all storage:  $shareAll")
             appendLine("Terminal theme:     $theme")
             appendLine("Terminal font:      $font")
             appendLine("QEMU extra args:    $qemuExtras")

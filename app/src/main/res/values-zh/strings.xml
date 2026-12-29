@@ -68,6 +68,8 @@
     <string name="downloads_sharing">下载文件夹共享</string>
     <string name="storage_access_description">可选。与虚拟机共享 Android 下载文件夹。</string>
     <string name="enable_downloads_sharing">启用下载文件夹共享</string>
+    <string name="share_all_storage">共享全部内部存储</string>
+    <string name="share_all_storage_hint">虚拟机可以在 /mnt/sdcard 读取、修改和删除手机内部存储中的所有文件。下载文件夹仍位于 /mnt/downloads。</string>
     <string name="grant_storage_access">授予存储权限</string>
     <string name="requires_android_11">在此设备上，共享需要授予下方的存储权限（Android 11 及以上使用完整文件访问权限）。</string>
     <string name="storage_access_warning">警告：某些设备上这可能导致虚拟机崩溃。如果启动失败，请禁用。</string>
