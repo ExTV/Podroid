@@ -66,14 +66,14 @@
       </div>
 
       <h2>QEMU (TCG)</h2>
-      <p>The QEMU backend is the default and works on <strong>any ARM64 Android 8+ device</strong> with no setup beyond installing the app. The guest CPU is emulated in software via TCG (Tiny Code Generator). See <a href="performance.html">Performance &amp; why it's slow</a> for a full explanation of where the overhead comes from and what Podroid does to reduce it. The short version: simple workloads are 2-5x slower than native; JIT-heavy workloads (Node, JVM, compilers) are slower still because of double-JIT and cold-cache process-spawn costs.</p>
+      <p>The QEMU backend is the default and works on <strong>any ARM64 Android 8+ device</strong> with no setup beyond installing the app. The guest CPU is emulated in software via TCG (Tiny Code Generator). See <a href="performance.html">Performance &amp; why it's slow</a> for a full explanation of where the overhead comes from and what Podroid does to reduce it. The short version: simple workloads are 2-5x slower than native; JIT-heavy workloads (Node, JVM, compilers) are slower still because their own JIT output has to be translated again and starting processes is expensive.</p>
 
       <p>QEMU supports both <strong>TCP and UDP port forwarding</strong>. Rules you configure in the Port Forwarding screen work for both protocols.</p>
 
       <h2>AVF (pKVM)</h2>
-      <p>The Android Virtualization Framework (AVF) is a system hypervisor shipped on some Android devices. On devices that include pKVM (protected Kernel-based Virtual Machine), Podroid can run the guest directly on physical CPU cores - no TCG translation, no double-JIT, no cold-cache overhead. CPU-bound tasks that crawl on QEMU run at near-native speed on AVF.</p>
+      <p>The Android Virtualization Framework (AVF) is a system hypervisor shipped on some Android devices. On devices that include pKVM (protected Kernel-based Virtual Machine), Podroid can run the guest directly on physical CPU cores - no TCG translation and no double JIT. CPU-bound tasks that crawl on QEMU run at near-native speed on AVF.</p>
 
-      <p>AVF is currently available on <strong>Pixel 8, Pixel 8a, Pixel 9, Pixel 9 Pro, Pixel 9 Pro XL, and Pixel 10</strong> series devices (and any other Android device your manufacturer ships with pKVM). Two development-mode permissions must be granted once before Podroid can open a VM.</p>
+      <p>AVF is currently available on the <strong>Pixel 8, Pixel 9 and Pixel 10</strong> series (and any other Android device whose maker ships pKVM with support for non-protected VMs). Two development-mode permissions must be granted once before Podroid can open a VM.</p>
 
       <h3>Setting up AVF</h3>
 
@@ -110,12 +110,12 @@
 
       <h3>What is different on UML</h3>
       <ul>
-        <li><strong>No USB passthrough.</strong> USB devices need the QEMU backend, or AVF on Android 17.</li>
+        <li><strong>USB passthrough without webcams and audio.</strong> Storage, serial, network, Wi-Fi and Bluetooth adapters use the same switch as on QEMU. Webcams, audio interfaces and network adapters with a LAN78xx or SMSC95xx chip need the QEMU backend, or AVF on Android 17.</li>
         <li><strong>Every guest process is an Android process.</strong> This includes every container process. On Android 12 and later the system limits how many child processes background apps may have (the phantom-process limit), so container-heavy workloads can have processes killed. See <a href="limitations.html">Limitations &amp; troubleshooting</a> for how to lift the limit; on Android 14 and later, the Developer options switch <strong>Disable child process restrictions</strong> does the same.</li>
-        <li><strong>Not a security sandbox.</strong> The Downloads folder share works on UML and is restricted to the Downloads folder, but the guest kernel runs with the app's own privileges. Do not run untrusted code in it expecting VM-grade isolation.</li>
+        <li><strong>Not a security sandbox.</strong> File sharing works on UML and is restricted to the folder you chose (Downloads, or all internal storage), but the guest kernel runs with the app's own privileges. Do not run untrusted code in it expecting VM-grade isolation.</li>
         <li><strong>Slower shutdown.</strong> A clean guest shutdown takes about 15 to 30 seconds, longer than on QEMU.</li>
         <li><strong>Different kernel build and interface name.</strong> The guest kernel is a different build from the QEMU/AVF one (<code>uname -r</code> differs), and the network interface is named <code>vec0</code> instead of <code>eth0</code>. Networking otherwise behaves like QEMU: the same 10.0.2.15 address, and port forwards and SSH on 9922 work the same way.</li>
-        <li><strong>Limited testing.</strong> UML has not yet been tested on devices with 16 KB memory pages or on very old Android kernels, which is part of why it is marked experimental.</li>
+        <li><strong>Limited testing.</strong> UML has not yet been tested on devices with 16 KB memory pages or on Android kernels older than 5.4, which is part of why it is marked experimental.</li>
       </ul>
 
       <h2>How Auto-selection works</h2>
@@ -164,7 +164,7 @@
           <tr>
             <td>vCPU count</td>
             <td>Configurable (1 to device core count)</td>
-            <td>1 vCPU = one core; &gt;1 = all host cores, with automatic fallback to fewer if a device can't boot them all</td>
+            <td>The exact number you chose on Android 16 and later; on older versions the VM sees the phone's own core layout, limited to that number. Automatic fallback to fewer if a device can't boot them all</td>
           </tr>
           <tr>
             <td>Terminal console</td>
@@ -191,7 +191,7 @@
 
       <div class="callout note">
         <span class="label">Multi-core AVF and automatic fallback</span>
-        <p>On some units (notably Tensor G3/G4 Pixels - 8 / 8a / 8 Pro and the 9 series) the all-cores topology trips secondary-CPU bringup early in boot, before any console output appears. As of v1.2.5 this is handled automatically: AVF starts with the cores you chose, and if the VM resets during boot Podroid retries with fewer cores and remembers the highest count that boots on your device (it is learned again after an Android or app update) - no action needed. The manual <strong>Use 1 core</strong> and <strong>Switch to QEMU</strong> options remain as fallbacks, and QEMU (TCG) is reliable on all devices. See <a href="limitations.html">Limitations &amp; troubleshooting</a>.</p>
+        <p>On some units (notably Tensor G3/G4 Pixels - 8 / 8a / 8 Pro and the 9 series) a VM that copies the phone's mixed core layout trips secondary-CPU bringup early in boot, before any console output appears. As of v1.2.5 this is handled automatically: AVF starts with the cores you chose, and if the VM resets during boot Podroid retries with fewer cores and remembers the highest count that boots on your device (it is learned again after an Android or app update) - no action needed. The manual <strong>Use 1 core</strong> and <strong>Switch to QEMU</strong> options remain as fallbacks, and QEMU (TCG) is reliable on all devices. See <a href="limitations.html">Limitations &amp; troubleshooting</a>.</p>
       </div>
 
       <div class="pagenav">

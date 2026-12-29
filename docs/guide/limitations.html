@@ -65,12 +65,12 @@
           <tr>
             <td>CPU / acceleration</td>
             <td>No KVM on the default QEMU path</td>
-            <td>KVM requires root access to <code>/dev/kvm</code>, which Podroid does not have. The default backend uses QEMU TCG (software CPU emulation), which is 5-20x slower than native for CPU-bound work. AVF/pKVM is the only hardware-accelerated option and is Pixel-only; see <a href="backends.html">Backends</a>.</td>
+            <td>KVM requires root access to <code>/dev/kvm</code>, which Podroid does not have. The default backend uses QEMU TCG (software CPU emulation), which is roughly 2-5x slower than native for simple code and 10x or more for work that starts many processes, such as <code>npm install</code>. AVF/pKVM is the only hardware-accelerated option and exists mainly on recent Pixels; see <a href="backends.html">Backends</a>.</td>
           </tr>
           <tr>
             <td>Architecture</td>
             <td>ARM64 only</td>
-            <td>The app ships an <code>arm64-v8a</code> ABI only. x86, x86_64, and 32-bit ARM devices are not supported. x86 container images pulled inside the VM will run under double emulation (guest ARM64 + QEMU TCG re-emulates x86), which is extremely slow.</td>
+            <td>The app ships an <code>arm64-v8a</code> ABI only. x86, x86_64, and 32-bit ARM devices are not supported. x86 container images do not run out of the box either. They need an x86 emulator installed in the guest (Alpine's <code>qemu-x86_64</code> package, registered with binfmt_misc) and are then extremely slow, so prefer arm64 images.</td>
           </tr>
           <tr>
             <td>OS version</td>
@@ -79,13 +79,13 @@
           </tr>
           <tr>
             <td>AVF backend</td>
-            <td>Pixel pKVM devices only; two ADB permissions required</td>
-            <td>AVF uses the Android Virtualization Framework, which requires a device that ships pKVM (currently Pixel 8 and later). Two one-time <code>adb</code> grants (or Shizuku) are needed before AVF can start. Devices that only support protected VMs and not non-protected VMs cannot use the AVF backend at all; Podroid falls back to QEMU automatically.</td>
+            <td>Needs a pKVM device, mainly Pixels; two ADB permissions required</td>
+            <td>AVF uses the Android Virtualization Framework, which requires a device that ships pKVM with support for non-protected VMs (Pixel 8 and later, and a few others). Two one-time <code>adb</code> grants (or Shizuku) are needed before AVF can start. Devices that only support protected VMs and not non-protected VMs cannot use the AVF backend at all; Podroid falls back to QEMU automatically.</td>
           </tr>
           <tr>
             <td>AVF CPU count</td>
-            <td>No fine-grained vCPU selection</td>
-            <td>The AVF API exposes only one vCPU or all host cores, not an exact count, so the CPU count setting is precise on the QEMU backend only. As of v1.2.5, multi-core AVF works reliably: if a device cannot bring up every core at boot (seen on Tensor G3/G4 Pixels), Podroid automatically retries with fewer cores and remembers the highest count that boots. It is learned again after an Android or app update.</td>
+            <td>Exact count needs Android 16; may start with fewer cores</td>
+            <td>On Android 16 and later the VM gets exactly the number of cores you chose. Older versions only offer one core or a copy of the phone's own core layout, which Podroid limits to your number. If a device cannot bring up every core at boot (seen on Tensor G3/G4 Pixels), Podroid automatically retries with fewer cores and remembers the highest count that boots. It is learned again after an Android or app update.</td>
           </tr>
           <tr>
             <td>AVF networking on some OEM builds</td>
@@ -94,13 +94,13 @@
           </tr>
           <tr>
             <td>USB passthrough</td>
-            <td>QEMU, or AVF on Android 17</td>
-            <td>Passing a physical USB device into the VM works on the QEMU backend, and on the AVF backend when Android can hand a device to a VM, which Android 17 can. On older Android versions, and on UML, it is unavailable. It is opt-in and adds a USB controller at boot, so it must be enabled while the VM is stopped. Input devices (keyboards, mice, trackpads, touchscreens, including the ones built into a dock) are never passed through, so the phone keeps its input.</td>
+            <td>QEMU, UML, or AVF on Android 17</td>
+            <td>Passing a physical USB device into the VM works on the QEMU and UML backends, and on the AVF backend when Android can hand a device to a VM, which Android 17 can; on older Android versions AVF cannot. On UML, webcams, audio interfaces and network adapters with a LAN78xx or SMSC95xx chip do not work. It is opt-in and adds a USB controller at boot, so it must be enabled while the VM is stopped. Input devices (keyboards, mice, trackpads, touchscreens, including the ones built into a dock) stay with the phone, so it keeps its input. The exception is a device that also has a USB serial port, as many development boards do (CircuitPython boards, debug probes): Podroid offers those, and refusing the permission prompt keeps them on the phone.</td>
           </tr>
           <tr>
             <td>UML backend</td>
-            <td>Experimental; no USB passthrough; not a security sandbox</td>
-            <td>The opt-in UML backend runs the guest kernel as an ordinary Android process (see <a href="backends.html#uml">Backends</a>). USB passthrough is not available on it. Every guest process, including every container process, is a real Android process, so on Android 12 and later container-heavy workloads can hit the phantom-process limit and have processes killed; the fix is in the troubleshooting section below, and on Android 14 and later the Developer options switch <strong>Disable child process restrictions</strong> also lifts it. The Downloads share works and is restricted to the Downloads folder, but the guest kernel runs with the app's own privileges, so do not run untrusted code in it expecting VM-grade isolation. A clean guest shutdown takes about 15 to 30 seconds. The guest kernel is a different build from the QEMU/AVF one and the network interface is <code>vec0</code> instead of <code>eth0</code>. It has not yet been tested on devices with 16 KB memory pages or on very old Android kernels. If the first-run compatibility test fails (it needs a network connection) or UML later fails, Podroid falls back to the backend Auto would pick; use <strong>Try UML again</strong> in Settings with the VM stopped.</td>
+            <td>Experimental; not a security sandbox</td>
+            <td>The opt-in UML backend runs the guest kernel as an ordinary Android process (see <a href="backends.html#uml">Backends</a>). Every guest process, including every container process, is a real Android process, so on Android 12 and later container-heavy workloads can hit the phantom-process limit and have processes killed; the fix is in the troubleshooting section below, and on Android 14 and later the Developer options switch <strong>Disable child process restrictions</strong> also lifts it. File sharing works and is restricted to the folder you chose (Downloads, or all internal storage), but the guest kernel runs with the app's own privileges, so do not run untrusted code in it expecting VM-grade isolation. A clean guest shutdown takes about 15 to 30 seconds. The guest kernel is a different build from the QEMU/AVF one and the network interface is <code>vec0</code> instead of <code>eth0</code>. It has not yet been tested on devices with 16 KB memory pages or on Android kernels older than 5.4. Its kernel has no iSCSI and no Android binder support. If the first-run compatibility test fails (it needs a network connection) or UML later fails, Podroid falls back to the backend Auto would pick; use <strong>Try UML again</strong> in Settings with the VM stopped.</td>
           </tr>
           <tr>
             <td>Storage</td>
@@ -110,7 +110,7 @@
           <tr>
             <td>Background stability</td>
             <td>Phantom-process killer terminates the VM (exit 137) on Android 12+</td>
-            <td>Android 12 and later aggressively kill processes that are not direct children of an app's own process. QEMU is a subprocess of the foreground service; if Android classifies it as a phantom process, it sends SIGKILL (exit code 137). See the troubleshooting section below for the ADB command that disables this limit permanently.</td>
+            <td>Android 12 and later limit how many child processes all apps together may run, and kill them when there are too many. QEMU is a child process of the app, so it can be picked and killed with SIGKILL (exit code 137). See the troubleshooting section below for the ADB command that disables this limit permanently.</td>
           </tr>
           <tr>
             <td>Downloads sharing (QEMU)</td>
@@ -128,11 +128,6 @@
             <td>ZRLE compression is currently disabled in the VNC client. Every frame is sent as uncompressed Raw pixels. At high resolutions on a high-DPI phone this means more bandwidth and slower screen updates. Choose a 720p or 900p resolution preset in the X11 viewer settings to compensate.</td>
           </tr>
           <tr>
-            <td>X11 viewer: right-click</td>
-            <td>External-mouse right-click exits fullscreen</td>
-            <td>A right-click from a paired Bluetooth or USB mouse is currently intercepted by the Android fullscreen gesture handler and dismisses fullscreen mode. As a workaround, use a two-finger touch to right-click; that gesture is passed through correctly to the VNC session.</td>
-          </tr>
-          <tr>
             <td>X11 viewer: DPI</td>
             <td>Server DPI changes need a VM restart</td>
             <td>The guest Xvnc server is started with a fixed DPI argument. Changing the DPI setting in the app requires stopping and restarting the VM to take effect; hot-reloading is not supported.</td>
@@ -144,7 +139,7 @@
           </tr>
           <tr>
             <td>CPU performance</td>
-            <td>TCG emulation is 5-20x slower than native for CPU-bound work</td>
+            <td>TCG emulation is 2-5x slower for simple code, 10x or more for process-heavy work</td>
             <td>QEMU TCG translates ARM64 guest instructions to host ARM64 instructions in software. The overhead is highest for workloads that execute many unique code paths (compilers, JVM startup, <code>npm install</code>). IO-bound and memory-bound workloads fare better. See <a href="performance.html">Performance &amp; why it's slow</a> for full detail and tuning options.</td>
           </tr>
         </tbody>
@@ -180,25 +175,22 @@
       <p>This is a known issue on some Pixel 8, 8a, and 9 units where the pKVM firmware raises a stop event before the guest kernel finishes booting. To diagnose: enable <strong>Verbose AVF logging</strong> in Settings, reproduce the boot failure, then use <strong>Export diagnostic log</strong> to capture the output. While investigating, switch the Backend setting to <strong>QEMU</strong> to continue using the app.</p>
 
       <h3>VM won't start / stuck on "Starting"</h3>
-      <p>Two timeouts govern boot: QEMU fails and surfaces an error if it cannot create its Unix sockets within 10 seconds (this usually means a stale socket file from a previous crash - try a force-stop and re-open). If sockets open but the guest never emits the <code>Ready!</code> marker, a 60-second boot timeout fires and the app declares the boot failed. In either case, go to <strong>Settings &rarr; Export diagnostic log</strong> and inspect <code>console.log</code>; the last few lines usually show exactly where the guest stalled.</p>
+      <p>Two timeouts govern boot: QEMU fails and surfaces an error if it cannot create its Unix sockets within 10 seconds (this usually means a stale socket file from a previous crash - try a force-stop and re-open). If the sockets open but the guest has not printed the <code>Ready!</code> marker after 120 seconds, the app shows the VM as running anyway on QEMU, in case it only missed the marker, so a terminal that stays empty means the guest is stuck. On UML the same 120 seconds count as a failure and Podroid switches to another backend. In every case, go to <strong>Settings &rarr; Export diagnostic log</strong> and inspect <code>console.log</code>; the last few lines usually show exactly where the guest stalled.</p>
 
       <h3>First boot is very slow</h3>
       <p>Expected. Dropbear generates RSA, ECDSA and ED25519 host keys on the first boot, which takes 15-60 seconds on low-end hardware under TCG emulation. Once the keys exist on the persistent overlay they are never regenerated; subsequent boots skip this step entirely.</p>
-
-      <h3>Right-click exits fullscreen when I use a mouse</h3>
-      <p>This is a known limitation of the X11 viewer: Android's fullscreen gesture handler intercepts the right mouse button before it reaches the VNC client. Use a two-finger touch gesture to right-click instead - that path bypasses the gesture handler and is delivered correctly to the guest X session.</p>
 
       <h3>X11 is blurry or laggy</h3>
       <p>The VNC client uses uncompressed Raw encoding (ZRLE is currently disabled), so high resolutions generate large frame payloads. Open the X11 viewer settings and pick a lower resolution preset (720p or 900p are good starting points). If you are on AVF, the latency should be much lower than on QEMU; on QEMU, latency will scale with how busy the TCG threads are.</p>
 
       <h3>apk still reports the old Alpine version after an app update</h3>
-      <p>A guest created before v1.3.1 gets the new Alpine 3.25 files, because the system image is replaced on update, but its package database lives in the persistent overlay and still describes the previous release. Nothing is broken by it - the files really are the new ones - though <code>apk version -l "&lt;"</code> lists most of the base system as outdated and <code>apk add</code> may pull an older build of a package than it should. Running <code>apk upgrade</code> in the guest brings the database back in line, at the cost of writing a second copy of the base packages into the overlay. A VM created on v1.3.1 or later is unaffected.</p>
+      <p>A guest created before v1.3.1 gets the new Alpine 3.25 files, because the system image is replaced on update, but its package database lives in the persistent overlay and still describes the previous release. Nothing is broken by it - the files really are the new ones - though <code>apk version -l "&lt;"</code> lists most of the base system as outdated and <code>apk add</code> may pull an older build of a package than it should. Running <code>apk upgrade --available</code> in the guest brings the database back in line, at the cost of writing a second copy of the base packages into the overlay. A VM created on v1.3.1 or later is unaffected.</p>
 
       <h3>What changed with Podman 6 (v1.3.1)?</h3>
       <p>Alpine 3.25 brings Podman 6. Existing containers, volumes and images carry over. Three things behave differently: the old <code>slirp4netns</code> network mode is gone (rootless containers use pasta), <code>podman volume prune</code> now removes only unnamed volumes unless you add <code>--all</code>, and container firewall rules are always nftables. Docker 29.10 also stops treating a registry on <code>localhost</code> as insecure if you set <code>insecure-registries</code> yourself, so list it there too.</p>
 
       <h3>I changed RAM or CPU count and nothing happened</h3>
-      <p>RAM and CPU count are passed to QEMU at launch time and cannot be hot-changed. Stop the VM from the main screen, then start it again - the new values will be used. Port-forward rules and SSH toggle changes take effect without a restart.</p>
+      <p>RAM and CPU count are set when the VM starts and cannot be hot-changed. Stop the VM from the main screen, then start it again - the new values will be used. Port-forward rules and SSH toggle changes take effect without a restart.</p>
 
       <div class="pagenav">
         <a class="prev" href="settings.html"><span class="dir">Previous</span>&larr; Terminal &amp; settings</a>

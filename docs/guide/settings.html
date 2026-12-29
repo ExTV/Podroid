@@ -121,7 +121,7 @@
           <tr>
             <td>CPU cores</td>
             <td>1 / 2 / 4 / 6 / 8</td>
-            <td>vCPU count for the VM, used as set on QEMU and UML. Requires a VM restart. On AVF, any value above 1 uses all available host cores.</td>
+            <td>vCPU count for the VM, used as set on every backend. Requires a VM restart. On AVF, Podroid uses fewer if the device cannot boot that many (see <a href="backends.html">Backends</a>).</td>
           </tr>
           <tr>
             <td>Storage size</td>
@@ -149,17 +149,17 @@
           <tr>
             <td>SSH</td>
             <td>Toggle</td>
-            <td>Exposes dropbear on host port 9922 (forwarded to guest port 22). Default credentials: username <code>root</code>, password <code>podroid</code>. Injects and removes the 9922 forward live via QMP.</td>
+            <td>Exposes dropbear on host port 9922 (forwarded to guest port 22). Default credentials: username <code>root</code>, password <code>podroid</code>. The switch adds or removes the 9922 forward live; dropbear itself keeps running inside the VM.</td>
           </tr>
           <tr>
             <td>Port forwards</td>
             <td>Add / Remove / Clean all</td>
-            <td>Add TCP, UDP, or both forwarding rules. Changes apply live via QMP without a VM restart. Clean all removes every user rule after a confirmation; the app-managed SSH, display, and audio rows are unaffected. Can also be managed from inside the VM with <code>podroid-forward</code> (see <a href="networking.html">Networking</a>). The rules the app manages itself - SSH, and the desktop's screen and audio channels - are listed above your own as read-only entries, so a port that is already taken is visible before you try to reuse it.</td>
+            <td>Add TCP, UDP, or both forwarding rules. Changes apply live on every backend, without a VM restart. Clean all removes every user rule after a confirmation; the app-managed SSH, display, and audio rows are unaffected. Can also be managed from inside the VM with <code>podroid-forward</code> (see <a href="networking.html">Networking</a>). The rules the app manages itself - SSH, and the desktop's screen and audio channels - are listed above your own as read-only entries, so a port that is already taken is visible before you try to reuse it.</td>
           </tr>
           <tr>
             <td>Bandwidth limit</td>
             <td>Mbps value / Unlimited</td>
-            <td>Caps the VM's network throughput. Managed automatically when Load balance is on.</td>
+            <td>Caps how fast the VM can send data. USB devices on the UML backend are not affected. Managed automatically when Load balance is on.</td>
           </tr>
           <tr>
             <td>Downloads sharing</td>
@@ -174,7 +174,7 @@
           <tr>
             <td>USB passthrough</td>
             <td>Toggle</td>
-            <td>Passes a physically attached USB device (Wi-Fi adapter, storage, serial adapter, audio interface) into the VM, with no root. Works on the QEMU backend, and on AVF with Android 17. It adds a USB controller at boot, so the toggle takes effect only after a VM restart and is locked while the VM is running. When it is on, each device you attach prompts for permission once and then appears inside the guest while the app runs. A Wi-Fi adapter also needs firmware installed inside the guest before it will associate, since the guest image ships none: <code>apk add linux-firmware-rtw88</code> for RTL8821AU/8812AU/8814AU dongles, <code>apk add linux-firmware-rtlwifi</code> for RTL8188/8192 ones, then replug the adapter.</td>
+            <td>Passes a physically attached USB device (Wi-Fi adapter, storage, serial adapter, audio interface) into the VM, with no root. Works on the QEMU and UML backends (on UML without webcams and audio interfaces), and on AVF with Android 17. It adds a USB controller at boot, so the toggle takes effect only after a VM restart and is locked while the VM is running. When it is on, each device you attach prompts for permission once and then appears inside the guest while the app runs. A Wi-Fi adapter also needs firmware installed inside the guest before it will associate, since the guest image ships none: <code>apk add linux-firmware-rtw88</code> for RTL8821AU/8812AU/8814AU dongles, <code>apk add linux-firmware-rtlwifi</code> for RTL8188/8192 ones, then replug the adapter.</td>
           </tr>
         </tbody>
       </table>

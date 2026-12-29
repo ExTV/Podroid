@@ -52,10 +52,10 @@
       <p class="lead">Podroid is a real virtual machine, not a translation layer or a container trick. An Alpine Linux 3.25 guest running a custom Linux 7.3 kernel boots inside the Android app, with full process isolation and a persistent filesystem.</p>
 
       <h2>A real VM</h2>
-      <p>When you tap "Start VM", the app launches a real hypervisor with a real aarch64 Alpine Linux guest. The guest kernel, the init system, the shell, and every process you run are all executing real ARM64 machine code inside a fully virtualized machine. There is no instruction translation of Alpine binaries, no Android kernel namespace trick, and no chroot. The guest sees a completely clean Linux environment.</p>
+      <p>When you tap "Start VM", the app starts a virtual machine with a real aarch64 Alpine Linux guest: its own kernel, init system, shell and processes. On QEMU the ARM64 instructions are emulated in software; on AVF and UML they run directly on the phone's CPU. There is no Android kernel namespace trick and no chroot. The guest sees a completely clean Linux environment.</p>
 
       <h2>Three backends</h2>
-      <p>Podroid supports three VM backends, selectable in Settings. The guest is identical either way - only the host-side virtualization layer differs.</p>
+      <p>Podroid supports three VM backends, selectable in Settings. The Alpine system and your data are the same on all of them; only the layer underneath differs (UML also uses its own kernel build).</p>
       <ul>
         <li><strong>QEMU (default):</strong> software CPU emulation via TCG. Works on any ARM64 Android 8+ device. Slower than native because every guest instruction is translated and executed by the host CPU. See the <a href="backends.html">Backends</a> page for tuning options.</li>
         <li><strong>AVF / pKVM:</strong> hardware virtualization via Android's Virtualization Framework. Available on recent Pixel devices that ship pKVM. Runs at near-native speed. Requires two one-time <code>adb</code> permission grants. See <a href="backends.html">Backends: QEMU, AVF &amp; UML</a>.</li>
@@ -76,10 +76,10 @@
       </div>
 
       <h2>Init system: OpenRC</h2>
-      <p>OpenRC is PID 1 inside the guest. Several app-specific services on the squashfs handle bring-up; the three that drive the boot log are:</p>
+      <p>Busybox <code>init</code> is PID 1 inside the guest and starts OpenRC, which manages the services. Several app-specific services on the squashfs handle bring-up; the three that drive the boot log are:</p>
       <ul>
         <li><strong>podroid-bootstrap:</strong> kernel modules, cgroup v2, ZRAM swap, devpts/shm/mqueue mounts, sysctl, hostname.</li>
-        <li><strong>podroid-network:</strong> brings up eth0, assigns 10.0.2.15/24, sets the default route and /etc/resolv.conf (SLIRP provides NAT). DNS uses up to two distinct device resolvers in order (passed via <code>podroid.dns=</code>), then deduplicated 8.8.8.8 / 1.1.1.1 fallbacks - SLIRP's own 10.0.2.3 forwarder is dead on Android, which has no host /etc/resolv.conf for it to read.</li>
+        <li><strong>podroid-network:</strong> brings up the network interface, the default route and /etc/resolv.conf. On QEMU and UML the address is 10.0.2.15/24 and SLIRP provides NAT; on AVF it comes from Android over DHCP. On QEMU and UML, DNS uses up to two distinct device resolvers in order (passed via <code>podroid.dns=</code>), then deduplicated 8.8.8.8 / 1.1.1.1 fallbacks - SLIRP's own 10.0.2.3 forwarder is dead on Android, which has no host /etc/resolv.conf for it to read.</li>
         <li><strong>podroid-ready:</strong> emits the "Starting SSH...", "Almost ready...", and "Ready!" markers that the app tracks to update the notification and unlock the terminal.</li>
       </ul>
 
@@ -98,7 +98,7 @@
       </div>
 
       <h2>Native binaries and page alignment</h2>
-      <p>QEMU, the terminal bridge, and the Termux JNI library are compiled as ARM64 native binaries with 16 KB page alignment (<code>-Wl,-z,max-page-size=16384</code>). This alignment is mandatory on Android 13+ and on devices with 16 KB memory pages (some Pixel 9/10 variants). The app is arm64-v8a only; there is no 32-bit or x86 build.</p>
+      <p>QEMU, the terminal bridge, and the Termux JNI library are compiled as ARM64 native binaries with 16 KB page alignment (<code>-Wl,-z,max-page-size=16384</code>). Devices that use 16 KB memory pages, which Android supports since version 15, cannot load binaries without it. The app is arm64-v8a only; there is no 32-bit or x86 build.</p>
 
       <h2>Component summary</h2>
       <table>
@@ -111,11 +111,11 @@
         <tbody>
           <tr>
             <td>Linux 7.3 kernel</td>
-            <td>Custom-built arm64 guest kernel with overlayfs, cgroups v2, netfilter, FUSE, VETH, an NFS v4 server and client, the LIO iSCSI target plus TCP initiator, and Android binder/binderfs built in</td>
+            <td>Custom-built arm64 guest kernel with overlayfs, cgroups v2, netfilter, FUSE, VETH, an NFS v4 server and client, the LIO iSCSI target plus TCP initiator, and Android binder/binderfs built in. UML uses a separate Linux 7.2 build without iSCSI and binder</td>
           </tr>
           <tr>
-            <td>OpenRC (PID 1)</td>
-            <td>Service manager and init system inside the Alpine guest</td>
+            <td>busybox init + OpenRC</td>
+            <td>PID 1 and the service manager inside the Alpine guest</td>
           </tr>
           <tr>
             <td>squashfs (/dev/vdb)</td>

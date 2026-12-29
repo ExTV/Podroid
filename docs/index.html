@@ -606,7 +606,7 @@
           <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><line x1="12" y1="12" x2="12" y2="16"/><line x1="10" y1="14" x2="14" y2="14"/></svg>
         </div>
         <h3>Podman, Docker, LXC</h3>
-        <p>All three major container engines work zero-config. Native kernel <code>overlay2</code> for Docker, <code>fuse-overlayfs</code> for rootless Podman, and a pre-configured <code>lxcbr0</code> bridge for LXC. Pull any OCI image and run it.</p>
+        <p>All three major container engines work zero-config. Native kernel overlayfs for Docker and Podman, and a pre-configured <code>lxcbr0</code> bridge for LXC. Pull any OCI image and run it.</p>
       </div>
 
       <div class="feature-card">
@@ -654,7 +654,7 @@
           <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
         </div>
         <h3>Persistent &amp; Fast</h3>
-        <p>Overlayfs over a persistent ext4 image. Containers, packages, and configs survive reboots. ZRAM lz4 swap at 1.5× RAM adds headroom against the OOM killer. Boots in about 10 to 45 seconds, depending on the backend and the phone.</p>
+        <p>Overlayfs over a persistent ext4 image. Containers, packages, and configs survive reboots. ZRAM lz4 swap at 1.5× RAM adds headroom against the OOM killer. Boots in about 10 to 45 seconds, depending on the backend and the phone (longer while the phone is locked).</p>
       </div>
 
       <div class="feature-card">
@@ -670,7 +670,7 @@
           <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="12" cy="3" r="1.4"/><path d="M12 4.4V21"/><path d="M8.5 10.5 12 7l3.5 3.5"/><rect x="9" y="11" width="6" height="4.5" rx="1"/><path d="M7 16.5h10"/></svg>
         </div>
         <h3>USB device passthrough</h3>
-        <p>Plug a real USB device (Wi-Fi adapter, storage, serial adapter, audio interface) into the running VM straight from Android, with no root and no device-filter XML. Flip the opt-in toggle in Settings, attach the device, grant permission once, and it shows up inside the guest. QEMU backend, or AVF on Android 17.</p>
+        <p>Plug a real USB device (Wi-Fi adapter, storage, serial adapter, audio interface) into the running VM straight from Android, with no root and no device-filter XML. Flip the opt-in toggle in Settings, attach the device, grant permission once, and it shows up inside the guest. QEMU and UML backends, or AVF on Android 17.</p>
       </div>
 
       <div class="feature-card">
@@ -678,7 +678,7 @@
           <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
         </div>
         <h3>One-tap Diagnostics</h3>
-        <p><strong>Settings → Export Diagnostic Log</strong> bundles app info, settings, VM state, app logcat, and the full QEMU console into a single <code>log.txt</code> and shares it via the system share sheet. No ADB needed to file a useful bug report.</p>
+        <p><strong>Settings → Export Diagnostic Log</strong> bundles app info, settings, VM state, app logcat, and the full VM console into a single <code>log.txt</code> and shares it via the system share sheet. No ADB needed to file a useful bug report.</p>
       </div>
 
       <div class="feature-card">
@@ -786,7 +786,7 @@
             <td class="row-label">Works on any ARM64</td>
             <td class="col-podroid"><span class="check">✓ Android 8+</span></td>
             <td><span class="check">✓</span></td>
-            <td><span class="cross">✗ Pixel only</span></td>
+            <td><span class="cross">✗ some AVF devices</span></td>
           </tr>
           <tr>
             <td class="row-label">Port forwarding</td>
@@ -923,7 +923,7 @@ qmp.sock               →  runtime port-forward control</div>
         </div>
       </div>
 
-      <div class="code-block"><span class="c-comment"># Podman: rootless, works out of the box</span>
+      <div class="code-block"><span class="c-comment"># Podman: no daemon, works out of the box</span>
 <span class="c-prompt"># </span><span class="c-cmd">podman run --rm alpine echo hi</span>
 
 <span class="c-comment"># Docker: pre-installed, auto-started</span>
@@ -968,14 +968,14 @@ qmp.sock               →  runtime port-forward control</div>
       <details>
         <summary>How is this different from Google Terminal / AVF?</summary>
         <div class="faq-answer">
-          Google's Terminal app uses Android Virtualization Framework (AVF), a system-level hypervisor available only on recent Pixel devices. It gives you a Debian VM but no container runtime and limited configurability. Podroid runs on <em>any</em> ARM64 Android 8+ device via QEMU TCG (software emulation), and on a Pixel that ships pKVM it can use AVF too for near-native speed - the same Alpine guest either way. It ships with three container engines, port forwarding, SSH, an in-app X11 desktop, and a configurable terminal.
+          Google's Terminal app uses Android Virtualization Framework (AVF), a system-level hypervisor available on recent Pixels and a few other devices. It gives you a Debian VM but no container runtime and limited configurability. Podroid runs on <em>any</em> ARM64 Android 8+ device via QEMU TCG (software emulation), and on a Pixel that ships pKVM it can use AVF too for near-native speed - the same Alpine guest either way. It ships with three container engines, port forwarding, SSH, an in-app X11 desktop, and a configurable terminal.
         </div>
       </details>
 
       <details>
         <summary>Is performance usable? QEMU is slow.</summary>
         <div class="faq-answer">
-          TCG is software emulation, so compute-heavy workloads are slower than native. Podroid ships several optimizations: a 256–512 MB translation cache, a dedicated I/O thread for virtio-blk (big win for image pulls), ZRAM lz4 swap at 1.5× RAM, and <code>mitigations=off</code> in the guest kernel for a 5–15% CPU gain. For typical dev tasks like running a web server, a database, or CLI tools, it's very usable. On a Pixel that ships pKVM you can switch to the <a href="guide/backends.html">AVF backend</a> for near-native CPU speed, and on phones without it the experimental <a href="guide/backends.html#uml">UML backend</a> measured about 2x faster on npm installs than QEMU.
+          TCG is software emulation, so compute-heavy workloads are slower than native. Podroid ships several optimizations: a 512 MB translation cache, a dedicated I/O thread for virtio-blk (big win for image pulls), ZRAM lz4 swap at 1.5× RAM, and <code>mitigations=off</code> in the guest kernel for a 5–15% CPU gain. For typical dev tasks like running a web server, a database, or CLI tools, it's very usable. On a Pixel that ships pKVM you can switch to the <a href="guide/backends.html">AVF backend</a> for near-native CPU speed, and on phones without it the experimental <a href="guide/backends.html#uml">UML backend</a> measured about 2x faster on npm installs than QEMU.
         </div>
       </details>
 
@@ -989,14 +989,14 @@ qmp.sock               →  runtime port-forward control</div>
       <details>
         <summary>What is the UML backend, and should I use it?</summary>
         <div class="faq-answer">
-          UML (User-Mode Linux) is an experimental, opt-in backend that runs the guest kernel as an ordinary Android process, so guest code runs natively instead of being emulated. It needs no root and no adb grant: enable it in Settings under Backend. On a phone without AVF it measured about 2x faster npm installs and up to 4x faster on CPU-bound work than QEMU (single-device numbers, results vary). It has no USB passthrough. Where AVF is available it is still roughly ten times faster, so prefer AVF there. See the <a href="guide/backends.html#uml">UML section</a> of the Backends guide.
+          UML (User-Mode Linux) is an experimental, opt-in backend that runs the guest kernel as an ordinary Android process, so guest code runs natively instead of being emulated. It needs no root and no adb grant: enable it in Settings under Backend. On a phone without AVF it measured about 2x faster npm installs and up to 4x faster on CPU-bound work than QEMU (single-device numbers, results vary). USB passthrough works, except for webcams and audio interfaces. Where AVF is available it is still roughly ten times faster, so prefer AVF there. See the <a href="guide/backends.html#uml">UML section</a> of the Backends guide.
         </div>
       </details>
 
       <details>
         <summary>Can I do things on Android from inside the VM?</summary>
         <div class="faq-answer">
-          Yes. Two CLIs ship in the guest: <code>podroid-notify "build done"</code> pops an Android notification (with a title, priority, and an <code>--id</code> to update one in place), and <code>podroid-forward 8888 80</code> adds a port-forward rule without opening Settings. Both work on every backend and are handy for long builds, downloads, and cron jobs. See <a href="guide/networking.html">Networking &amp; ports</a>.
+          Yes. Several small commands ship in the guest: <code>podroid-notify "build done"</code> pops an Android notification (with a title, priority, and an <code>--id</code> to update one in place), and <code>podroid-forward 8888 80</code> adds a port-forward rule without opening Settings. <code>podroid-open</code> opens a link on the phone, <code>podroid-power</code> stops or restarts the VM, and <code>podroid-phone-ip</code> prints the phone's address. They work on every backend. See <a href="guide/networking.html">Networking &amp; ports</a>.
         </div>
       </details>
 
@@ -1010,21 +1010,21 @@ qmp.sock               →  runtime port-forward control</div>
       <details>
         <summary>Can I access my Android files from the VM?</summary>
         <div class="faq-answer">
-          Yes. Toggle <strong>Downloads folder sharing</strong> in Settings and the Android Downloads folder is exposed to the VM on every backend - via <code>virtio-9p</code> on QEMU, via an in-process 9p2000.L server over vsock on AVF, and via hostfs on UML - mounted inside the guest at <code>/mnt/downloads</code>. It's bidirectional: files you drop in Downloads on the phone show up there immediately, and anything the VM writes to <code>/mnt/downloads</code> appears back in Downloads.
+          Yes. Toggle <strong>Downloads folder sharing</strong> in Settings and the Android Downloads folder is exposed to the VM on every backend - via <code>virtio-9p</code> on QEMU, via an in-process 9p2000.L server over vsock on AVF, and via hostfs on UML - mounted inside the guest at <code>/mnt/downloads</code>. It's bidirectional: files you drop in Downloads on the phone show up there immediately, and anything the VM writes to <code>/mnt/downloads</code> appears back in Downloads. A second switch, <strong>Share all internal storage</strong>, shares the phone's whole internal storage at <code>/mnt/sdcard</code> instead.
         </div>
       </details>
 
       <details>
         <summary>Can I plug in a USB device?</summary>
         <div class="faq-answer">
-          Yes, on the QEMU backend, and on AVF with Android 17. Enable <strong>USB passthrough</strong> in Settings (it adds a USB controller at boot, so set it while the VM is stopped), then attach a device through a USB-C hub or OTG adapter. Android asks for permission once per device, and it then appears inside the guest while Podroid is running. Wi-Fi adapters need firmware installed inside the guest before they will associate, because the guest image ships none. Install the package for your chipset, for example <code>apk add linux-firmware-rtw88</code> for RTL8821AU/8812AU/8814AU dongles or <code>apk add linux-firmware-rtlwifi</code> for RTL8188/8192 ones, then replug the adapter. Works with Wi-Fi adapters, storage, serial adapters, audio interfaces, and more. Not available on the UML backend, or on AVF with older Android versions.
+          Yes, on the QEMU and UML backends, and on AVF with Android 17. Enable <strong>USB passthrough</strong> in Settings (it adds a USB controller at boot, so set it while the VM is stopped), then attach a device through a USB-C hub or OTG adapter. Android asks for permission once per device, and it then appears inside the guest while Podroid is running. Wi-Fi adapters need firmware installed inside the guest before they will associate, because the guest image ships none. Install the package for your chipset, for example <code>apk add linux-firmware-rtw88</code> for RTL8821AU/8812AU/8814AU dongles or <code>apk add linux-firmware-rtlwifi</code> for RTL8188/8192 ones, then replug the adapter. Works with Wi-Fi adapters, storage, serial adapters, audio interfaces, and more; on the UML backend, webcams and audio interfaces do not work. Not available on AVF with older Android versions.
         </div>
       </details>
 
       <details>
         <summary>How much storage does it use?</summary>
         <div class="faq-answer">
-          The APK is about 325 MB (QEMU, the UML kernels, the guest kernel, initramfs, Alpine squashfs and fonts). On first launch you choose a VM disk size between 2 GB and 512 GB; this is a sparse <code>storage.img</code> that only grows as you pull images and install packages.
+          The APK is about 300 MB (QEMU, the UML kernels, the guest kernel, initramfs, Alpine squashfs and fonts). On first launch you choose a VM disk size between 2 GB and 512 GB; this is a sparse <code>storage.img</code> that only grows as you pull images and install packages.
         </div>
       </details>
 

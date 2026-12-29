@@ -11,7 +11,7 @@ If something you maintain is included here and we missed you, please open an iss
 These projects make up the actual Linux system that runs inside Podroid.
 
 ### Linux kernel
-Podroid ships a custom build of the upstream Linux kernel (currently 7.3) configured specifically for OCI-compatible containers under QEMU TCG.
+Podroid ships a custom build of the upstream Linux kernel (currently 7.3) configured specifically for OCI-compatible containers. The experimental UML backend uses its own kernel, see below.
 
 - Project: https://kernel.org
 - License: GNU General Public License v2.0
@@ -35,6 +35,7 @@ The full rootless OCI stack ships pre-installed and pre-configured. Docker and L
 | **netavark**    | Container network configuration tool     | https://github.com/containers/netavark               |
 | **aardvark-dns**| DNS resolver for netavark networks       | https://github.com/containers/aardvark-dns           |
 | **fuse-overlayfs** | Rootless overlay filesystem driver    | https://github.com/containers/fuse-overlayfs         |
+| **passt / pasta** | Default rootless networking in Podman 6   | https://passt.top                                    |
 | **slirp4netns** | Rootless user-mode networking            | https://github.com/rootless-containers/slirp4netns   |
 | **shadow-utils**| `newuidmap` / `newgidmap` for rootless   | https://github.com/shadow-maint/shadow               |
 
@@ -65,7 +66,6 @@ QEMU provides the machine emulation that makes everything else possible. Podroid
 - Repository: https://gitlab.com/qemu-project/qemu
 - License: GNU General Public License v2.0 (and later)
 - Original author: Fabrice Bellard
-- Contributors: https://www.qemu.org/contributors/
 
 ### User-Mode Linux (arm64 port)
 The experimental UML backend runs the guest as a User-Mode Linux kernel (the Linux kernel's `ARCH=um`). It is built from the out-of-tree arm64 port of User-Mode Linux by zalexdev, pinned at commit `32e5e10b8`, with Podroid's own patches and config fragments in `build-uml/kernel/`. The corresponding kernel source tarball is published with each release.
@@ -76,7 +76,7 @@ The experimental UML backend runs the guest as a User-Mode Linux kernel (the Lin
 - Author of the arm64 port: zalexdev
 
 ### libslirp
-SLIRP is QEMU's user-mode network stack. Podroid links it into the QEMU binary statically.
+SLIRP is QEMU's user-mode network stack. Podroid ships it as `libslirp.so` next to the QEMU binary.
 
 - Project: https://gitlab.freedesktop.org/slirp/libslirp
 - License: BSD-3-Clause
@@ -99,7 +99,7 @@ Limbo pioneered running QEMU on Android years ago and solved many of the platfor
 ## Terminal & UI
 
 ### Termux Terminal Emulator
-The terminal layer (xterm-256color emulator, escape-sequence parsing, mouse tracking, color theme parsing) is the Termux project's `terminal-view` and `terminal-emulator` libraries, consumed via JitPack as `com.github.termux:terminal-view:0.118.1`. Podroid rebuilds `libtermux.so` locally for 16 KB page alignment.
+The terminal layer (xterm-256color emulator, escape-sequence parsing, mouse tracking, color theme parsing) is the Termux project's `terminal-view` and `terminal-emulator` libraries, included in this repository as local modules with Podroid's changes and built for 16 KB page alignment.
 
 - Project: https://github.com/termux/termux-app
 - License: GNU General Public License v3.0
@@ -139,7 +139,7 @@ Podroid ships 122 terminal color schemes covering most of the popular ecosystem 
 - **kotlinx.coroutines** by JetBrains (Apache-2.0)
 
 ### Build toolchain
-- **Android Gradle Plugin, Android SDK, Android NDK r27c** by Google LLC
+- **Android Gradle Plugin, Android SDK, Android NDK r27c and r29** by Google LLC
 - **Gradle** by Gradle, Inc. (Apache-2.0)
 - **Docker** for the cross-build pipelines used by the kernel, initramfs, rootfs, and QEMU stages
 

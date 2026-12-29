@@ -87,8 +87,8 @@
         </thead>
         <tbody>
           <tr>
-            <td>Rootless containers</td>
-            <td><code>podman</code>, <code>crun</code>, <code>netavark</code>, <code>aardvark-dns</code>, <code>fuse-overlayfs</code>, <code>slirp4netns</code>, <code>shadow</code>, <code>shadow-uidmap</code></td>
+            <td>Podman</td>
+            <td><code>podman</code>, <code>crun</code>, <code>netavark</code>, <code>aardvark-dns</code>, <code>fuse-overlayfs</code>, <code>passt</code> (pasta), <code>slirp4netns</code>, <code>shadow</code>, <code>shadow-uidmap</code></td>
           </tr>
           <tr>
             <td>Docker</td>
@@ -119,8 +119,16 @@
 
       <div class="callout tip">
         <span class="label">Podman, Docker and LXC are all ready at boot</span>
-        <p>Rootless Podman needs no daemon and works immediately. The Docker and LXC services are enabled in the <code>default</code> runlevel, so they start automatically on every boot - there is nothing to run. Confirm with <code>rc-status</code>, and use <code>rc-service docker stop</code> if you want to free memory when you are not using it.</p>
+        <p>Podman needs no daemon and works immediately. As <code>root</code>, the default login, its containers run as root inside the VM; see <a href="#rootless">Rootless Podman</a> for running them as an ordinary user. The Docker and LXC services are enabled in the <code>default</code> runlevel, so they start automatically on every boot - there is nothing to run. Confirm with <code>rc-status</code>, and use <code>rc-service docker stop</code> if you want to free memory when you are not using it.</p>
       </div>
+
+        <h2 id="rootless">Rootless Podman</h2>
+        <p>To run containers as an ordinary user, create the user and give it a range of sub-IDs once. <code>adduser</code> does not add the range by itself:</p>
+        <pre><code># adduser dev
+# echo "dev:100000:65536" &gt;&gt; /etc/subuid
+# echo "dev:100000:65536" &gt;&gt; /etc/subgid
+# su - dev
+$ podman run --rm alpine id</code></pre>
 
       <h2>OpenRC service management</h2>
       <p>The VM uses <strong>OpenRC</strong> as its init system (PID 1 is busybox init; OpenRC manages the service tree). Standard OpenRC commands work as-is:</p>
@@ -150,7 +158,7 @@
         <tbody>
           <tr>
             <td><code>podroid-bootstrap</code></td>
-            <td>First service to run. Sets the system clock (AVF path), enables cgroup v2, loads kernel modules, mounts devpts/shm/mqueue and configfs (<code>/sys/kernel/config</code>, needed by targetcli/LIO), configures ZRAM swap, sets sysctl tunables, sets the hostname, and bind-mounts the persistent ext4 storage onto the Podman/Docker/LXC data directories.</td>
+            <td>The first setup service after <code>podroid-migrate</code>. Sets the system clock (AVF path), enables cgroup v2, loads kernel modules, mounts devpts/shm/mqueue and configfs (<code>/sys/kernel/config</code>, needed by targetcli/LIO), configures ZRAM swap, sets sysctl tunables, sets the hostname, and bind-mounts the persistent ext4 storage onto the Podman/Docker/LXC data directories.</td>
           </tr>
           <tr>
             <td><code>podroid-network</code></td>
@@ -169,8 +177,20 @@
             <td>AVF only. Starts the vsock port-forwarding agent that bridges Android-side TCP connections to guest vsock ports. On QEMU and UML this service marks itself inactive and does nothing.</td>
           </tr>
           <tr>
+            <td><code>podroid-downloads</code></td>
+            <td>AVF only. Mounts the shared phone storage. On QEMU and UML <code>podroid-bootstrap</code> does that.</td>
+          </tr>
+          <tr>
+            <td><code>podroid-usbip</code></td>
+            <td>UML only, with USB passthrough on. Connects the USB devices you plug into the phone, and keeps containers and ordinary users away from that connection.</td>
+          </tr>
+          <tr>
+            <td><code>podroid-migrate</code></td>
+            <td>Runs before the other Podroid services and applies the one-time fixes an app update brings. See <a href="migrations.html">Updates &amp; migrations</a>.</td>
+          </tr>
+          <tr>
             <td><code>podroid-hostd</code></td>
-            <td>The guest-to-Android bridge daemon (all backends). Listens on a guest-local Unix socket and relays requests from the <code>podroid-notify</code>, <code>podroid-forward</code>, <code>podroid-open</code>, <code>podroid-power</code>, and <code>podroid-server</code> CLIs to the Android app over its control transport (a virtio-console port on QEMU, vsock on AVF), which posts the notification or writes the port-forward rule. See <a href="networking.html">Networking &amp; ports</a>.</td>
+            <td>The guest-to-Android bridge daemon (all backends). Listens on a guest-local Unix socket and relays requests from the <code>podroid-notify</code>, <code>podroid-forward</code>, <code>podroid-open</code>, <code>podroid-power</code>, <code>podroid-phone-ip</code> and <code>podroid-server</code> CLIs to the Android app over its control transport (a virtio-console port on QEMU, vsock on AVF, a serial line on UML), which posts the notification or writes the port-forward rule. See <a href="networking.html">Networking &amp; ports</a>.</td>
           </tr>
           <tr>
             <td><code>podroid-ready</code></td>

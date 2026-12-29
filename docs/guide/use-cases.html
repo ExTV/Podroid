@@ -52,7 +52,7 @@
       <p class="lead">What Podroid is genuinely good for, what it does with caveats, and what to avoid - with honest notes on TCG performance throughout.</p>
 
       <h2>Self-hosting via containers</h2>
-      <p>Rootless Podman, Docker and LXC are all ready the moment the VM boots: Podman needs no daemon, and the Docker and LXC services are enabled in the default runlevel, so they start automatically. You can run any ARM64 container image from Docker Hub or GHCR.</p>
+      <p>Podman, Docker and LXC are all ready the moment the VM boots: Podman needs no daemon, and the Docker and LXC services are enabled in the default runlevel, so they start automatically. You can run any ARM64 container image from Docker Hub or GHCR.</p>
       <p>Port forwarding rules (see <a href="networking.html">Networking &amp; ports</a>) expose guest ports on the phone's real IP. Use a host port above 1024 for anything you expose, because an unprivileged Android app cannot bind host ports below 1024.</p>
       <p>If you have never run a container before, start with this. It serves one page and proves the whole chain works, from the container to your phone's browser:</p>
       <pre><code><span class="c"># 1. write a page for it to serve</span>
@@ -71,7 +71,7 @@
       <p>The same pattern scales to real services:</p>
       <pre><code><span class="c"># Pi-hole (DNS + ad-blocking)</span>
 <span class="p">$</span> podman run -d --name pihole \
-    -p 8080:80 -p 5353:53/tcp \
+    -p 8080:80 -p 5353:53/tcp -p 5353:53/udp \
     -e TZ=Europe/London \
     docker.io/pihole/pihole:latest
 
@@ -79,7 +79,7 @@
 <span class="p">$</span> podman run -d --name gitea \
     -p 3000:3000 -p 2222:22 \
     -v gitea-data:/data \
-    docker.io/gitea/gitea:latest-linux-arm64
+    docker.io/gitea/gitea:latest
 
 <span class="c"># Vaultwarden (Bitwarden-compatible password server)</span>
 <span class="p">$</span> podman run -d --name vaultwarden \
@@ -104,11 +104,11 @@
       <p>The <strong>Backup</strong> screen (the home screen's <strong>Backup</strong> button, or Settings) builds shell commands for exporting a container, saving an image, listing existing backups, or backing up everything at once. It doesn't run anything itself - it builds the command and you copy it into the terminal.</p>
       <pre><code><span class="c"># The screen builds a command like this one, which you paste into the terminal</span>
 <span class="p">$</span> podman export pihole -o /mnt/downloads/Podroid/backups/pihole.tar</code></pre>
-      <p>It uses a <code>podroid-backup</code> helper when one is present in the guest, and falls back to plain <code>podman save</code> / <code>podman export</code> otherwise. Backups are written inside the guest to <code>/mnt/downloads/Podroid/backups</code>. With <a href="settings.html">Downloads folder sharing</a> enabled, that path appears on the phone under <code>Download/Podroid/backups</code>; with sharing off, backups stay inside the VM at <code>/var/backups/podroid</code>.</p>
+      <p>It uses a <code>podroid-backup</code> helper when one is present in the guest, and falls back to plain <code>podman save</code> / <code>podman export</code> otherwise. With <a href="settings.html">Downloads folder sharing</a> enabled, backups go to <code>/mnt/downloads/Podroid/backups</code>, which appears on the phone under <code>Download/Podroid/backups</code>; with sharing off, backups stay inside the VM at <code>/var/backups/podroid</code>.</p>
 
       <h2>Checking VM and phone status</h2>
       <p>The <strong>Status</strong> screen (the home screen's <strong>Status</strong> button, or the monitor icon in the header) gives a single view of both sides of the system: phone RAM, storage, CPU cores, and load average (when readable) alongside the VM's status, uptime, active backend (QEMU, AVF or UML), and the phone's IP. The backend shown is the one actually running: when a forced AVF selection falls back to QEMU, Status says so explicitly ("AVF unavailable, running QEMU").</p>
-      <p>It also shows a VM CPU-load graph, available on the QEMU backend only - on AVF the screen shows a note that the graph is QEMU-only - plus the VM's allocated RAM, CPU cores, disk-image usage, and bandwidth limit.</p>
+      <p>It also shows a VM CPU-load graph, on the QEMU and UML backends (AVF does not expose the VM's CPU use), plus the VM's allocated RAM, CPU cores, disk-image usage, and bandwidth limit.</p>
 
       <h2>Local Linux development environment</h2>
       <p>The Alpine guest is a full persistent Linux system. Install your toolchain once and it survives every reboot on the ext4 overlay.</p>
@@ -153,15 +153,15 @@
 
 <span class="c"># Explore OpenRC service management</span>
 <span class="p">$</span> rc-status
-<span class="p">$</span> rc-update add sshd default
-<span class="p">$</span> rc-service sshd start
+<span class="p">$</span> rc-update add crond default
+<span class="p">$</span> rc-service crond start
 
 <span class="c"># Inspect nftables rules added by Podman for port forwarding</span>
 <span class="p">$</span> nft list ruleset</code></pre>
-      <p>Because this is a real VM, experiments that would break a shared server are safe here - a factory reset restores a clean Alpine image in under a minute. You can deliberately crash the kernel, fill the disk, or misconfigure networking and recover immediately.</p>
+      <p>Because this is a real VM, experiments that would break a shared server are safe here - <strong>Reset VM</strong> in Settings takes you back to a clean system (it also clears the app's settings). You can deliberately crash the kernel, fill the disk, or misconfigure networking and recover immediately.</p>
 
       <h2>Lightweight CLI tools and scripts</h2>
-      <p>Running cron jobs, personal bots, data processing scripts, or static site generators is one of the most practical uses on TCG. These workloads are typically IO-bound or short-lived, so the 5-20x CPU penalty of TCG emulation is barely noticeable compared to the time spent waiting on network or disk.</p>
+      <p>Running cron jobs, personal bots, data processing scripts, or static site generators is one of the most practical uses on TCG. These workloads are typically IO-bound or short-lived, so the CPU penalty of TCG emulation is barely noticeable compared to the time spent waiting on network or disk.</p>
       <pre><code><span class="c"># Install common CLI tooling</span>
 <span class="p">$</span> apk add curl jq rsync htop tmux vim ffmpeg yt-dlp
 
@@ -173,7 +173,7 @@
       <ul>
         <li><strong>Wayland desktops</strong> - GNOME Wayland, Plasma Wayland, sway, and Hyprland do not render in the X11 viewer. Use XFCE or another X11 session instead.</li>
         <li><strong>Heavy compilation on TCG</strong> - building LLVM, the Linux kernel, or large Rust crates inside the VM is feasible but very slow (hours, not minutes). Cross-compile on a real machine and copy the result over SSH.</li>
-        <li><strong>x86 Docker images</strong> - pulling an <code>linux/amd64</code> image runs it under double emulation (QEMU TCG emulating ARM64 guest, which then runs QEMU user-mode emulating x86). Expect 50-100x slowdown. Always prefer <code>linux/arm64</code> images.</li>
+        <li><strong>x86 Docker images</strong> - <code>linux/amd64</code> images fail with an "exec format error" unless you install an x86 emulator in the guest (<code>apk add qemu-x86_64</code> and register it with binfmt_misc), and are then extremely slow. Always prefer <code>linux/arm64</code> images.</li>
         <li><strong>A full desktop environment at 512 MB RAM</strong> - XFCE with a browser open will page heavily into ZRAM swap at 512 MB. Set RAM to 1 GB or more in Settings if you plan to run a desktop regularly.</li>
       </ul>
 

@@ -69,7 +69,7 @@ Everything VM-related goes through `engine/VmEngine.kt`, a single interface impl
 
 - **`QemuEngine.kt`** - QEMU/TCG. Software emulation, SLIRP user-mode networking, control via QMP and virtio-console Unix sockets. No special permission.
 - **`engine/avf/AvfEngine.kt`** - AVF/pKVM. Uses the Android Virtualization Framework (reached by reflection in `AvfReflect.kt`); networking and control ride **vsock**. Hardware-accelerated; needs `MANAGE_VIRTUAL_MACHINE` + `USE_CUSTOM_VIRTUAL_MACHINE` granted via `pm grant`.
-- **`engine/uml/UmlEngine.kt`** - UML. Runs the supervisor `libpodroid-uml.so` (source `podroid-uml.c`), which starts the UML kernel plus a guest-less QEMU used only as the SLIRP network router. Support classes in the same package: `UmlCommandBuilder` (kernel command line), `UmlProbe` / `UmlProbeStore` / `UmlStatus` (on-device compatibility probe and demotion record), `UmlFailurePolicy` (what counts as UML failing), `UmlProcessTree` (host process accounting). Opt-in only: Auto never picks UML; with UML selected, `EngineHolder.decideBackend` uses UML only when the probe passed, otherwise the Auto pick (AVF if usable, else QEMU). No USB passthrough.
+- **`engine/uml/UmlEngine.kt`** - UML. Runs the supervisor `libpodroid-uml.so` (source `podroid-uml.c`), which starts the UML kernel plus a guest-less QEMU used only as the SLIRP network router. Support classes in the same package: `UmlCommandBuilder` (kernel command line), `UmlProbe` / `UmlProbeStore` / `UmlStatus` (on-device compatibility probe and demotion record), `UmlFailurePolicy` (what counts as UML failing), `UmlProcessTree` (host process accounting). Opt-in only: Auto never picks UML; with UML selected, `EngineHolder.decideBackend` uses UML only when the probe passed, otherwise the Auto pick (AVF if usable, else QEMU). USB passthrough goes over USB/IP (see below).
 - **`EngineHolder.kt`** - the single Hilt binding for `VmEngine`. Picks the concrete engine at startup based on `EngineSelection` (Auto / AVF / QEMU / UML), watches Settings for backend changes, and routes imperative calls + flow access to whichever is current. Also owns the live diff that applies `PortForwardRepository` changes to the running VM, and the UML policy: probe before the first UML boot, fall back to what Auto would pick when the probe fails or UML is demoted, and demote on a UML failure. Auto also stays off AVF on the SoC models listed in `engine/avf/AvfHostQuirks.kt`, where an AVF guest freezes the whole phone (`FallbackReason.HOST_HANG_RISK`); a forced AVF selection is still honoured.
 
 When you touch VM behavior, decide whether it is backend-neutral (put it behind `VmEngine` / `EngineHolder`) or backend-specific (inside `QemuEngine`, `AvfEngine` or `UmlEngine`).
@@ -107,6 +107,7 @@ On **AVF** there is no QMP and no PL011: the console is captured via `ConsoleFan
    - `podroid-network` - eth0 up, addressing, default route, `/etc/resolv.conf`.
    - `podroid-resize` - reads `RESIZE rows cols` from `/dev/hvc1`, `stty`s `/dev/hvc0`.
    - `podroid-hostd` - the host-bridge daemon (all backends).
+   - `podroid-usbip` - USB passthrough on UML (only with `podroid.usb=1`).
    - `podroid-vsock` - the AVF control/forward agent (AVF boots only).
    - `dropbear` - SSH, when enabled.
    - `podroid-ready` - emits `Starting SSH...` / `Almost ready...` / `Ready!`, the markers `BootStageDetector` matches; `Ready!` flips state to `Running` and auto-starts the terminal bridge. It ends by starting a detached, low-priority `fstrim /mnt/persist`, which is what returns deleted guest data to Android.
@@ -129,7 +130,9 @@ The 9p server itself is AVF-only; the share is on by a user setting on every bac
 
 ### USB passthrough (`engine/usb/UsbPassthroughManager.kt`)
 
-QEMU, and AVF where Android has `VirtualMachine.attachUsbDevice` (seen from Android 17; `AvfReflect.usbApiPresent`). Not UML, whose QMP socket is the guest-less router's. An unprivileged app can't open `/dev/bus/usb`, so the manager takes the already-open `UsbDeviceConnection` and gives it to the engine's `VmEngine.usbHost` (`UsbHost.kt`): `QmpUsbHost` sends the fd over `qmp.sock` as SCM_RIGHTS (`add-fd`) and hot-plugs with `device_add usb-host,hostdevice=/dev/fdset/N`; `AvfUsbHost` calls `attachUsbDevice`, which detaches by vendor and product id. A code-registered `BroadcastReceiver` (no manifest `device_filter.xml`) is live only while the VM is `Running`. Gated by the `usb_passthrough_enabled` setting, which also adds the USB controller at launch (`-device qemu-xhci`, or `setUsbConfig` on AVF, without which virtmgr passes `--no-usb`). QEMU needs a libusb-enabled build.
+QEMU, UML, and AVF where Android has `VirtualMachine.attachUsbDevice` (seen from Android 17; `AvfReflect.usbApiPresent`). An unprivileged app can't open `/dev/bus/usb`, so the manager takes the already-open `UsbDeviceConnection` and gives it to the engine's `VmEngine.usbHost` (`UsbHost.kt`): `QmpUsbHost` sends the fd over `qmp.sock` as SCM_RIGHTS (`add-fd`) and hot-plugs with `device_add usb-host,hostdevice=/dev/fdset/N`; `AvfUsbHost` calls `attachUsbDevice`, which detaches by vendor and product id. A code-registered `BroadcastReceiver` (no manifest `device_filter.xml`) is live only while the VM is `Running`. Gated by the `usb_passthrough_enabled` setting, which also adds the USB controller at launch (`-device qemu-xhci`, or `setUsbConfig` on AVF, without which virtmgr passes `--no-usb`). Devices with a HID interface stay with Android, unless they also have a CDC-ACM serial port (development boards). QEMU needs a libusb-enabled build.
+
+On UML there is no bus, so the guest uses the kernel's USB/IP virtual controller (`vhci_hcd`, options in `build-uml/kernel/usb.config`). `podroid.usb=1` starts the guest daemon `podroid-usbip` (`build-rootfs/host-bridge/podroid-usbip.c`), which keeps one connection parked at `10.0.2.100:3240`. That is a SLIRP `guestfwd=...-cmd:`, so the router spawns one `libpodroid-usbip.so` (repo-root `podroid-usbip.c`) per connection and nothing listens on the phone. The helper connects to `files/usb.sock`, where `UmlUsbHost` sends it the usbfs fd; it then serves USB/IP straight from usbfs, and closing the socket is the unplug. Things to keep: the helper's stdin, stdout and stderr are all the guest connection, so it must never print; it writes header and payload in one `writev` and re-arms `TCP_QUICKACK`, without which every transfer stalls 40 ms; the guest nft table `podroid_usbip` keeps containers and non-root users away from the address; the daemon's socket priority 7 bypasses the bandwidth limit (`prio` qdisc in `podroid-network`). Isochronous transfers are refused, so no webcams or audio.
 
 **Do not enable AVF's `useAutoMemoryBalloon`:** on `onTrimMemory` the framework takes up to half of the guest's RAM, and that callback never gives it back.
 
@@ -187,6 +190,7 @@ Single-activity Compose app: `ui/navigation/NavGraph.kt` routes `setup → home 
 ├── init-podroid                         # initramfs bootstrap: overlay + switch_root
 ├── podroid-bridge.c                     # PTY <-> virtio-console relay -> libpodroid-bridge.so
 ├── podroid-uml.c                        # UML supervisor -> libpodroid-uml.so
+├── podroid-usbip.c                      # USB/IP server for one device on UML -> libpodroid-usbip.so
 ├── podroid-launcher.c                   # exec wrapper that ties QEMU's lifetime to the app -> libpodroid-launcher.so
 ├── Dockerfile                           # kernel + initramfs + QEMU build
 ├── build-tools/                         # static assets used during Docker builds
@@ -215,6 +219,7 @@ ELF executables renamed `.so` for APK packaging; run via `ProcessBuilder` / `Ter
 | `libuml-4k.so`, `libuml-16k.so` | UML guest kernels for 4KB and 16KB page hosts (`./build-all.sh uml`) |
 | `libumlstub-4k.so`, `libumlstub-16k.so` | UML stub executables matching each kernel |
 | `libpodroid-uml.so` | UML supervisor (from `podroid-uml.c`) |
+| `libpodroid-usbip.so` | USB/IP server handing one Android USB device to a UML guest (from `podroid-usbip.c`) |
 
 The terminal emulator JNI is built from the vendored `terminal-emulator` module (rebuilt for 16KB pages), not shipped as a prebuilt here.
 

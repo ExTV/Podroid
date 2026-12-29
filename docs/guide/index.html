@@ -60,7 +60,7 @@
 
       <h2>What you can do with it</h2>
       <ul>
-        <li><strong>Run containers</strong> - rootless Podman is wired up out of the box; Docker and LXC are pre-installed. Self-host Pi-hole, Gitea, code-server, Vaultwarden and more.</li>
+        <li><strong>Run containers</strong> - Podman, Docker and LXC are pre-installed and ready at first boot. Self-host Pi-hole, Gitea, code-server, Vaultwarden and more.</li>
         <li><strong>A real Linux shell</strong> - a full Alpine system with <code>apk</code> package management that persists across reboots. SSH in from your laptop on the same Wi-Fi.</li>
         <li><strong>GUI Linux apps</strong> - install a desktop or single X11 apps and view them in the app, with touch, trackpad, external keyboard and mouse, and audio.</li>
         <li><strong>Learn Linux &amp; containers</strong> - cgroups, namespaces, overlayfs, netfilter, OpenRC services - all on a device you already own.</li>
@@ -70,7 +70,7 @@
       <p><strong>Getting started</strong> covers installing the app, the first boot, and a tour of how the whole thing fits together. <strong>Going deeper</strong> explains performance (and honestly, why some things are slow), the three backends and how to enable AVF or try UML, networking and port forwarding, Alpine package management, the desktop/X11 viewer, and every in-app setting. <strong>Reference</strong> is the complete limitations + troubleshooting list and a set of grounded use cases.</p>
 
       <h2>The honest summary</h2>
-      <p>Podroid is a real VM, not a translation layer, so it is far more capable than userspace tricks - but on the default QEMU path the CPU is emulated in software, so CPU-heavy work (compiling, <code>npm install</code>, JVM apps) is slow. The <a href="performance.html">Performance</a> page explains exactly why, and how AVF and a few settings help. The <a href="limitations.html">Limitations &amp; troubleshooting</a> page is the place to look when something behaves unexpectedly.</p>
+      <p>Podroid is a real VM with its own kernel, so it is far more capable than userspace tricks - but on the default QEMU path the CPU is emulated in software, so CPU-heavy work (compiling, <code>npm install</code>, JVM apps) is slow. The <a href="performance.html">Performance</a> page explains exactly why, and how AVF and a few settings help. The <a href="limitations.html">Limitations &amp; troubleshooting</a> page is the place to look when something behaves unexpectedly.</p>
 
       <div class="callout tip">
         <span class="label">New here?</span>

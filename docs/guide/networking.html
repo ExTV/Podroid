@@ -52,7 +52,7 @@
       <p class="lead">The Alpine guest has full outbound internet access from first boot. Inbound access - SSH, VNC, container services - works through port forwarding, with a few rules injected automatically and the rest configured in Settings.</p>
 
       <h2>Guest network: SLIRP user-mode</h2>
-      <p>On the QEMU backend the guest network is provided by <strong>SLIRP</strong>, a userspace TCP/IP stack embedded inside QEMU. No root, no kernel TUN/TAP device, and no host-side network interface are involved. From inside the guest the network looks like a small NAT:</p>
+      <p>On the QEMU and UML backends the guest network is provided by <strong>SLIRP</strong>, a userspace TCP/IP stack embedded inside QEMU. No root, no kernel TUN/TAP device, and no host-side network interface are involved. From inside the guest the network looks like a small NAT:</p>
 
       <table>
         <thead>
@@ -66,7 +66,7 @@
         </tbody>
       </table>
 
-      <p>IPv6 is disabled on the QEMU netdev (<code>ipv6=off</code>). Outbound TCP and UDP both work. The <code>podroid-network</code> OpenRC service brings up eth0 with these addresses at boot. Because SLIRP's own forwarder is dead, the guest's <code>/etc/resolv.conf</code> lists up to two distinct device resolvers in their original order (passed via <code>podroid.dns=</code>), then deduplicated <code>8.8.8.8</code> / <code>1.1.1.1</code> fallbacks. In airplane mode, or when no valid device resolver is available, the list preserves the fallback <code>10.0.2.3</code>, <code>8.8.8.8</code>, <code>1.1.1.1</code>.</p>
+      <p>IPv6 is disabled on this network (<code>ipv6=off</code>). Outbound TCP and UDP both work. The <code>podroid-network</code> OpenRC service brings up the interface (<code>eth0</code>, or <code>vec0</code> on UML) with these addresses at boot. Because SLIRP's own forwarder is dead, the guest's <code>/etc/resolv.conf</code> lists up to two distinct device resolvers in their original order (passed via <code>podroid.dns=</code>), then deduplicated <code>8.8.8.8</code> / <code>1.1.1.1</code> fallbacks. In airplane mode, or when no valid device resolver is available, the list preserves the fallback <code>10.0.2.3</code>, <code>8.8.8.8</code>, <code>1.1.1.1</code>.</p>
 
       <div class="callout note">
         <span class="label">AVF backend</span>
@@ -74,7 +74,7 @@
       </div>
 
       <h2>Implicit port forwards</h2>
-      <p>Three port forwards are injected automatically every time the VM starts. They never appear in the port-forward UI and cannot be removed from there:</p>
+      <p>Three port forwards are injected automatically every time the VM starts. Settings lists them above your own rules as read-only entries:</p>
 
       <table>
         <thead>
@@ -105,10 +105,10 @@
         </tbody>
       </table>
 
-      <p>The SSH forward is conditional: if you turn SSH off in Settings, the 9922&rarr;22 rule is not added and dropbear does not start inside the guest. The VNC and PulseAudio forwards are unconditional because the in-app X11 viewer depends on them.</p>
+      <p>The SSH forward is conditional: if you turn SSH off in Settings, the 9922&rarr;22 rule is not added, so nothing outside the VM can reach dropbear, which keeps running inside the guest. The VNC and PulseAudio forwards are unconditional because the in-app X11 viewer depends on them.</p>
 
       <h2>Adding your own rules</h2>
-      <p>Open <strong>Settings &rarr; Port forwards &rarr; Add</strong>. Enter a host port (on the Android device), a VM port (inside the guest), and pick TCP, UDP, or Both. On the QEMU backend rules apply live via the QMP protocol - no VM restart is needed. Rules are persisted across reboots. Next to Add there is also a <strong>Clean all</strong> button that removes every user rule at once, behind a confirmation dialog; the app's own SSH, display, and audio forwards are not affected.</p>
+      <p>Open <strong>Settings &rarr; Port forwards &rarr; Add</strong>. Enter a host port (on the Android device), a VM port (inside the guest), and pick TCP, UDP, or Both. Rules apply live on every backend - no VM restart is needed. Rules are persisted across reboots. Next to Add there is also a <strong>Clean all</strong> button that removes every user rule at once, behind a confirmation dialog; the app's own SSH, display, and audio forwards are not affected.</p>
 
       <p>A typical setup for a container service listening on guest port 8080:</p>
 
@@ -190,7 +190,7 @@ podroid-phone-ip -a</code></pre>
 
       <div class="callout note">
         <span class="label">How it works</span>
-        <p>A small guest daemon (<code>podroid-hostd</code>) relays each request to the Android side over the same control transport the app already uses - a virtio-console port on QEMU, vsock on AVF - which then performs the requested action: post a notification, write a port-forward rule, open a URL, control the VM, or read back the phone's own address. Any process that can reach the guest socket can use these, so they work from a container too if you bind-mount <code>/run/podroid-host.sock</code> into it.</p>
+        <p>A small guest daemon (<code>podroid-hostd</code>) relays each request to the Android side over the same control transport the app already uses - a virtio-console port on QEMU, vsock on AVF, a serial line on UML - which then performs the requested action: post a notification, write a port-forward rule, open a URL, control the VM, or read back the phone's own address. Any process that can reach the guest socket can use these, so they work from a container too if you bind-mount <code>/run/podroid-host.sock</code> into it.</p>
       </div>
 
       <h2>LAN reachability</h2>
@@ -200,8 +200,9 @@ podroid-phone-ip -a</code></pre>
 <span class="p">$</span> ssh root@&lt;phone-ip&gt; -p 9922
 <span class="c"># password: podroid</span>
 
-<span class="c"># VNC from any viewer</span>
-<span class="p">$</span> vncviewer &lt;phone-ip&gt;:5900
+<span class="c"># Desktop from any VNC viewer: tunnel it, port 5900 is not open to the network</span>
+<span class="p">$</span> ssh -p 9922 -L 5900:127.0.0.1:5900 root@&lt;phone-ip&gt;
+<span class="p">$</span> vncviewer localhost:5900
 
 <span class="c"># HTTP service forwarded to host port 8080</span>
 <span class="p">$</span> curl http://&lt;phone-ip&gt;:8080</code></pre>
@@ -214,12 +215,12 @@ podroid-phone-ip -a</code></pre>
       <ul>
         <li><strong>SSH is exposed on host port 9922, not 22.</strong> Port 22 is below 1024; 9922 is not.</li>
         <li>You cannot listen on host ports <code>:80</code> or <code>:443</code> directly.</li>
-        <li>The Add-rule dialog accepts any value from 1 to 65535, but a host port below 1024 will fail to bind at VM start time with a bind error in the logs. The rule itself is accepted - the failure happens when QEMU or the vsock forwarder tries to open the socket.</li>
+        <li>The Add-rule dialog accepts any value from 1 to 65535, but a host port below 1024 can never be opened, so that rule does nothing. <code>podroid-forward</code> refuses such a port with an error.</li>
       </ul>
 
       <div class="callout warn">
         <span class="label">Workaround</span>
-        <p>Forward to a high host port instead of the standard one: map host <code>8080</code> to guest <code>80</code>, and host <code>8443</code> to guest <code>443</code>. A daemon running as guest-root can still listen on 80 or 443. A <strong>rootless Podman or Docker</strong> container is the exception: its published port is also subject to the &ge;1024 limit inside the guest, so publish to a high guest port too - e.g. a Pi-hole DNS container on guest <code>5353/udp</code>, forwarded to host <code>5353</code>, with LAN clients pointed at <code>&lt;phone-ip&gt;:5353</code>.</p>
+        <p>Forward to a high host port instead of the standard one: map host <code>8080</code> to guest <code>80</code>, and host <code>8443</code> to guest <code>443</code>. A daemon running as guest-root can still listen on 80 or 443. A <strong>rootless Podman</strong> container (one started by an ordinary user) is the exception: its published port is also subject to the &ge;1024 limit inside the guest, so publish to a high guest port too - e.g. a Pi-hole DNS container on guest <code>5353/udp</code>, forwarded to host <code>5353</code>, with LAN clients pointed at <code>&lt;phone-ip&gt;:5353</code>.</p>
       </div>
 
       <pre><code><span class="c"># Forward a web server on guest :80 to a high host port</span>
@@ -275,7 +276,7 @@ pasv_addr_resolve=NO
       </div>
 
       <h3>NFS and iSCSI</h3>
-      <p>The kernel ships an NFSv4 server and client, so the guest can serve NFS - with one constraint. The export must live on an ext4-backed path such as <code>/mnt/persist</code> and be exported with <code>fsid=0</code>, because the overlay root cannot produce NFS filehandles by design. Note that Windows' own NFS client speaks version 3, which also needs the portmapper on port 111 - privileged, so Windows still cannot reach it. The kernel also ships the LIO iSCSI target (<code>targetcli</code>, with fileio and iblock backstores) and the TCP initiator.</p>
+      <p>The kernel ships an NFSv4 server and client, so the guest can serve NFS - with one constraint. The export must live on an ext4-backed path such as <code>/mnt/persist</code> and be exported with <code>fsid=0</code>, because the overlay root cannot produce NFS filehandles by design. Note that Windows' own NFS client speaks version 3, which also needs the portmapper on port 111 - privileged, so Windows still cannot reach it. On QEMU and AVF the kernel also ships the LIO iSCSI target (<code>targetcli</code>, with fileio and iblock backstores) and the TCP initiator.</p>
 
       <h3>What cannot work</h3>
       <p>These are not missing features, they are consequences of running as an ordinary app on a stock phone:</p>

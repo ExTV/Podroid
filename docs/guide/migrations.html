@@ -63,7 +63,7 @@
 
       <div class="callout note">
         <span class="label">One caveat</span>
-        <p>If you changed a file that also changed in the new system layer, and your change was metadata-only (permissions, ownership, timestamps) rather than content, the upper's metadata entry shadows the new lower file. This is rare and easy to resolve: delete the upper's copy with <code>rm</code> and the new system version appears immediately. Content changes always win because the upper copy takes precedence over the lower.</p>
+        <p>If you changed a system file in any way, even only its permissions, your copy in the upper layer hides the version a new release brings. To go back to the shipped file, delete the copy <em>in the upper layer</em> and restart the VM, for example <code>rm /mnt/persist/upper/etc/inittab</code>. Do not delete the file at its normal path: overlayfs records that as "deleted", which hides the shipped file too.</p>
       </div>
 
       <h2>The version contract</h2>
@@ -92,11 +92,11 @@
       <h2>One-time legacy normalization</h2>
       <p>Earlier releases mounted the overlay with <code>metacopy=on</code>/<code>index=on</code>/<code>redirect_dir=on</code>. These options record inode references from the lower in the upper, so the upper becomes tied to that specific lower image. Replacing the lower without clearing that state corrupts the overlay.</p>
 
-      <p>On the first boot after updating to a version that uses the plain overlay, <code>init-podroid</code> runs <code>podroid-overlay-normalize</code> before stacking the overlay. This tool strips the metacopy and redirect xattrs from any upper entries that carry them, making the upper safe to use with the new lower. It runs until it succeeds, for at most 3 boots, and is then marked done - a marker file at <code>/mnt/persist/.podroid/normalized</code> prevents it from running again. On a fresh install there is nothing to normalize and the tool exits immediately.</p>
+      <p>On the first boot after updating to a version that uses the plain overlay, <code>init-podroid</code> runs <code>podroid-overlay-normalize</code> before stacking the overlay. This tool clears the state those options left behind, making the upper safe to use with the new lower. It runs until it succeeds, for at most 3 boots, and is then marked done - a marker file at <code>/mnt/persist/.podroid/normalized</code> prevents it from running again. On a fresh install there is nothing to normalize and the tool exits immediately.</p>
 
       <div class="callout note">
         <span class="label">Conservative by design</span>
-        <p>The normalizer only removes xattrs (<code>trusted.overlay.metacopy</code>, <code>trusted.overlay.redirect</code>, <code>trusted.overlay.impure</code>) that it placed there; it does not touch file content. If something goes wrong, the worst outcome is a file that reads from the lower instead of the upper - the upper content is never deleted.</p>
+        <p>The normalizer removes the stale overlay index, the redirect marks on directories, and entries that hold only changed permissions or ownership with no content of their own (<code>trusted.overlay.metacopy</code>). Those files then show the shipped version again, so such a permission change is lost. Files with content are never touched.</p>
       </div>
 
       <h2>What is preserved across an update</h2>
@@ -111,7 +111,7 @@
         <li>Any files you created or modified anywhere in the guest filesystem</li>
       </ul>
 
-      <p>What changes are the system files that Podroid ships in the squashfs - OpenRC service scripts, binaries like <code>podroid-hostd</code>, kernel modules, base configs - but only where the upper does not already shadow them.</p>
+      <p>What changes are the system files that Podroid ships in the squashfs - OpenRC service scripts, binaries like <code>podroid-hostd</code>, base configs - but only where the upper does not already shadow them.</p>
 
       <h2>Adding a migration script</h2>
       <p>Pure file additions and content changes ship automatically with the squashfs - no script needed. A script is only required when a structural change must happen at runtime, such as enabling a newly-added service, creating a device node, or writing a config that depends on the running system state.</p>
