@@ -48,6 +48,12 @@ start() {
     # run. No trailing slash, so a symlink is removed and never followed.
     rm -rf /tmp/storage-run-*
 
+    # init opens each inittab tty before starting its getty wrapper. UML has no
+    # hvc0, so without this it retries every second and fills the console log.
+    if grep -q 'podroid.backend=uml' /proc/cmdline; then
+        [ -e /dev/hvc0 ] || ln -s null /dev/hvc0
+    fi
+
     # Hostname (Alpine's hostname service is disabled in our runlevel)
     [ -r /etc/hostname ] && hostname -F /etc/hostname 2>/dev/null
 
